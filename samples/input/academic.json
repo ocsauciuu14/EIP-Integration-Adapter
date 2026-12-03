@@ -1,0 +1,9 @@
+{
+    "registrationId": "REG001",
+    "studentId": "SV001",
+    "studentName": "Nguyen Van A",
+    "courseId": "INT1306",
+    "credit": 3,
+    "semester": "2026-1",
+    "email": "sv001@example.com"
+}

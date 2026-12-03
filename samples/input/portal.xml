@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<registration>
+    <id>REG001</id>
+    <student>
+        <code>SV001</code>
+        <name>Nguyen Van A</name>
+        <email>sv001@example.com</email>
+    </student>
+    <subject>
+        <code>INT1306</code>
+        <credits>3</credits>
+    </subject>
+    <term>2026-1</term>
+</registration>

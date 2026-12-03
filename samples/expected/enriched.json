@@ -1,0 +1,12 @@
+{
+    "registration_id": "REG001",
+    "student_id": "SV001",
+    "student_name": "Nguyen Van A",
+    "course_id": "INT1306",
+    "credits": 3,
+    "semester": "2026-1",
+    "email": "sv001@example.com",
+    "price_per_credit": 500000,
+    "tuition_amount": 1500000,
+    "currency": "VND"
+}
