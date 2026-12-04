@@ -82,3 +82,42 @@ rate = repository.find_rate(
 assert rate is None
 
 print("PASS: Khong tim thay don gia")
+
+# Kiem tra trang thai chuyen tiep Finance
+
+error = IntegrationError(
+    stage="validation",
+    code="MISSING_REQUIRED_FIELD",
+    message="Missing student_id"
+)
+
+assert error.finance_delivery is None
+
+
+test_cases = [
+    ("FINANCE_UNAVAILABLE", "not_sent"),
+    ("FINANCE_REJECTED", "rejected"),
+    ("FINANCE_TIMEOUT", "unknown")
+]
+
+
+for error_code, delivery in test_cases:
+
+    error = IntegrationError(
+        stage="finance",
+        code=error_code,
+        message="Finance error",
+        finance_delivery=delivery
+    )
+
+    assert error.finance_delivery == delivery
+
+    assert error.to_dict() == {
+        "status": "failed",
+        "failed_stage": "finance",
+        "error_code": error_code,
+        "message": "Finance error"
+    }
+
+
+print("PASS: Finance delivery metadata")

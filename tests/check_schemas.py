@@ -34,6 +34,11 @@ try:
 except ValidationError as e:
     print(e)
 
+else:
+    raise AssertionError(
+        "Schema chap nhan du lieu khong hop le"
+    )
+
 
 # Test 3: So tin chi am
 
@@ -47,3 +52,4 @@ try:
 
 except ValidationError as e:
     print(e)
+    print("PASS: Kiem tra schema")

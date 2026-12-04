@@ -215,3 +215,47 @@ SV3:
 - Xây dựng Finance Client.
 - Xây dựng ba chương trình gửi thông điệp.
 - Kiểm thử giao tiếp HTTP giữa các thành phần.
+## 13. Quy định bổ sung Response lỗi Adapter
+
+Áp dụng giao ước truyền trạng thái lỗi Finance
+tại mục 12 của data_contract.md.
+
+Response lỗi của Adapter phải có đầy đủ:
+
+- status
+- failed_stage
+- error_code
+- message
+- finance_delivery
+- stages
+
+Finance Delivery có bốn trạng thái:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| not_sent | Chưa gửi thông điệp |
+| rejected | Finance xác nhận từ chối |
+| unknown | Chưa xác định được kết quả ghi nhận |
+| accepted | Finance xác nhận đã ghi nhận |
+
+Object stages chỉ chứa dữ liệu thực tế của
+các giai đoạn đã hoàn thành.
+
+Nếu chưa có dữ liệu, stages là dictionary rỗng.
+
+Finance Client chịu trách nhiệm cung cấp
+trạng thái lỗi cho Integration Pipeline.
+
+Integration Pipeline chịu trách nhiệm tổng hợp
+thông tin và xây dựng response lỗi.
+
+Adapter API chịu trách nhiệm ánh xạ HTTP Status
+Code và trả response cho hệ thống nguồn.
+
+Finance API giữ nguyên cấu trúc response lỗi
+gồm bốn trường cơ bản.
+
+Không tự động gửi lại thông điệp khi xảy ra lỗi.
+
+Không được đánh đồng unknown với not_sent
+hoặc rejected.

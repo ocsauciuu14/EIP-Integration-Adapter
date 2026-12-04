@@ -124,3 +124,101 @@ Lỗi kết nối hoặc truy vấn database phải được phân biệt với 
 - Sử dụng IntegrationError để thống nhất xử lý ngoại lệ.
 - Dữ liệu trao đổi giữa các dịch vụ độc lập sử dụng HTTP API.
 - Tất cả dữ liệu thử nghiệm là dữ liệu giả lập.
+## 12. Giao ước truyền trạng thái lỗi Finance
+
+### 12.1. IntegrationError
+
+IntegrationError hỗ trợ thêm tham số tùy chọn
+finance_delivery.
+
+Các giá trị gồm:
+
+- not_sent
+- rejected
+- unknown
+- None
+
+Phương thức to_dict() vẫn chỉ trả về bốn trường
+lỗi cơ bản.
+
+Không thay đổi chữ ký các hàm nghiệp vụ đã có.
+
+### 12.2. Trách nhiệm của Finance Client (SV3)
+
+Finance Client chỉ xác nhận thành công khi:
+
+- HTTP Status Code là 200 hoặc 201.
+- Response có status là accepted.
+- transaction_id hợp lệ.
+- registration_id khớp thông điệp đã gửi.
+- tuition_amount khớp thông điệp đã gửi.
+
+Khi xảy ra lỗi, Finance Client phát sinh
+IntegrationError với stage là finance.
+
+| Tình huống | Error Code | Finance Delivery |
+|---|---|---|
+| Chắc chắn chưa gửi được request | FINANCE_UNAVAILABLE | not_sent |
+| Timeout | FINANCE_TIMEOUT | unknown |
+| Finance xác nhận xung đột giao dịch | REGISTRATION_CONFLICT | rejected |
+| Finance xác nhận từ chối dữ liệu | FINANCE_REJECTED | rejected |
+| Mất kết nối sau khi có thể đã gửi | FINANCE_UNAVAILABLE | unknown |
+| Response không hợp lệ | FINANCE_REJECTED | unknown |
+| Không xác định được kết quả ghi nhận | FINANCE_REJECTED | unknown |
+
+Không kết luận giao dịch bị từ chối chỉ dựa
+vào HTTP Status Code nếu response không đủ
+thông tin xác nhận.
+
+Trạng thái rejected không có nghĩa là chưa từng
+tồn tại giao dịch có cùng registration_id.
+
+Không tự động retry request.
+
+### 12.3. Trách nhiệm của Integration Pipeline (SV1)
+
+Pipeline chịu trách nhiệm:
+
+- Lưu kết quả thực tế của từng giai đoạn.
+- Dừng xử lý khi xảy ra lỗi.
+- Tiếp nhận IntegrationError.
+- Sử dụng to_dict() để tạo response lỗi cơ bản.
+- Bổ sung stages và finance_delivery.
+
+Quy định xác định finance_delivery:
+
+- Lỗi trước khi gọi Finance: not_sent.
+- Lỗi khi gọi Finance: sử dụng trạng thái
+  từ IntegrationError nếu hợp lệ.
+- Không xác định được kết quả: unknown.
+- Finance đã xác nhận thành công: accepted.
+
+Nếu xảy ra lỗi nội bộ sau khi Finance đã
+xác nhận accepted, phải giữ trạng thái accepted.
+
+Không tạo dữ liệu giả cho các giai đoạn
+chưa được thực hiện.
+
+### 12.4. Trách nhiệm của Adapter API (SV1)
+
+- Ánh xạ error_code sang HTTP Status Code.
+- Trả response lỗi trực tiếp dưới dạng JSON.
+- Không bọc response lỗi trong trường detail.
+- Lỗi tại tầng tiếp nhận thông điệp sử dụng
+  finance_delivery là not_sent.
+- Nếu chưa có giai đoạn nào hoàn thành,
+  stages là dictionary rỗng.
+- Xử lý lỗi không dự kiến bằng INTERNAL_ERROR.
+- Không làm mất trạng thái chuyển tiếp thực tế.
+
+### 12.5. Nguyên tắc chung
+
+Finance API chỉ cần trả về bốn trường lỗi
+cơ bản.
+
+Integration Pipeline và Adapter API chịu
+trách nhiệm bổ sung trạng thái chuyển tiếp
+và dữ liệu của các giai đoạn.
+
+Không thay đổi Canonical Data Model,
+FinanceMessage hoặc các endpoint đã thống nhất.
