@@ -313,7 +313,9 @@ Không commit file .env, .venv, database SQLite
 và các file cache Python.
 
 ## 12. Quy định sử dụng AI Agent
-
+-AI Agent phải tuân thủ các quy định trong
+[AGENTS.md](AGENTS.md) trước khi thực hiện
+bất kỳ nhiệm vụ lập trình nào.
 - Đọc README.md và các tài liệu trong contracts/.
 - Kiểm tra mã nguồn trước khi lập trình.
 - Lập kế hoạch trước khi chỉnh sửa file.
@@ -342,7 +344,7 @@ và các file cache Python.
 - [ ] Content Filter.
 - [ ] Integration Pipeline.
 - [ ] Adapter API.
-- [ ] Finance API.
+- [ ] Financve API.
 - [ ] Postman Collection.
 - [ ] Kiểm thử tích hợp.
 - [ ] Báo cáo và nghiệm thu.
