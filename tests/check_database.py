@@ -1,13 +1,11 @@
 import sqlite3
-from pathlib import Path
+
 from contextlib import closing
 
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-ADAPTER_DB = BASE_DIR / "database" / "adapter.db"
-
-FINANCE_DB = BASE_DIR / "database" / "finance.db"
+from shared.config import (
+    ADAPTER_DB_PATH as ADAPTER_DB,
+    FINANCE_DB_PATH as FINANCE_DB
+)
 
 
 assert ADAPTER_DB.is_file()

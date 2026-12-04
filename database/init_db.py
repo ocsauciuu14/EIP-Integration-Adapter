@@ -1,16 +1,24 @@
 import sqlite3
+
 from pathlib import Path
 from contextlib import closing
+
+from shared.config import (
+    ADAPTER_DB_PATH,
+    FINANCE_DB_PATH
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
 
-ADAPTER_DB = BASE_DIR / "adapter.db"
+ADAPTER_DB = ADAPTER_DB_PATH
 
-FINANCE_DB = BASE_DIR / "finance.db"
+FINANCE_DB = FINANCE_DB_PATH
 
 
 def init_adapter_db():
+    ADAPTER_DB.parent.mkdir(
+        parents=True, exist_ok=True)
 
     with closing(sqlite3.connect(ADAPTER_DB)) as conn:
 
@@ -32,6 +40,10 @@ def init_adapter_db():
 
 
 def init_finance_db():
+
+    FINANCE_DB.parent.mkdir(
+        parents=True, exist_ok=True
+    )
 
     with closing(sqlite3.connect(FINANCE_DB)) as conn:
 
