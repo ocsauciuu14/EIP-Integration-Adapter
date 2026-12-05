@@ -42,3 +42,11 @@ def test_translate_preserves_credit_type_and_missing_required_fields():
     assert "student_id" not in result
     assert result["student_name"] is None
     assert result["email"] is None
+
+
+@pytest.mark.parametrize("credits", [3.5, True])
+def test_translate_does_not_coerce_non_integer_json_credit(credits):
+    result = translate_json(json.dumps({"credit": credits}))
+
+    assert type(result["credits"]) is type(credits)
+    assert result["credits"] == credits

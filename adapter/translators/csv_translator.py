@@ -32,6 +32,9 @@ def translate_csv(raw_data: str) -> dict[str, Any]:
             message="Legacy message is not valid CSV.",
         ) from exc
 
+    if values == [] and headers is not None and len(headers) == 1:
+        values = [""]
+
     if (
         not headers
         or any(not header.strip() for header in headers)

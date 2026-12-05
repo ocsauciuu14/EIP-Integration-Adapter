@@ -114,6 +114,62 @@ def test_pipeline_stops_after_validation_error(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("failing_stage", "expected_stages"),
+    [
+        (
+            "content_enricher",
+            {"raw_input", "normalized", "validated"},
+        ),
+        (
+            "content_filter",
+            {"raw_input", "normalized", "validated", "enriched"},
+        ),
+    ],
+)
+def test_pipeline_stops_after_enricher_or_filter_error(
+    monkeypatch, failing_stage, expected_stages
+):
+    finance_calls = []
+    monkeypatch.setattr(pipeline, "normalize", lambda source, raw: CANONICAL_DATA)
+    monkeypatch.setattr(
+        pipeline,
+        "validate",
+        lambda message: CanonicalMessage.model_validate(message),
+    )
+
+    def run_enricher(message, repository):
+        if failing_stage == "content_enricher":
+            raise IntegrationError(
+                stage="content_enricher",
+                code="RATE_NOT_FOUND",
+                message="Rate not found",
+            )
+        return EnrichedMessage.model_validate(ENRICHED_DATA)
+
+    def run_filter(message):
+        raise IntegrationError(
+            stage="content_filter",
+            code="FILTER_ERROR",
+            message="Filter failed",
+        )
+
+    monkeypatch.setattr(pipeline, "enrich", run_enricher)
+    monkeypatch.setattr(pipeline, "filter_message", run_filter)
+    monkeypatch.setattr(
+        pipeline,
+        "send_to_finance",
+        lambda message: finance_calls.append(message),
+    )
+
+    response = pipeline.process_message("academic", "raw body", FakeRepository())
+
+    assert response["failed_stage"] == failing_stage
+    assert response["finance_delivery"] == "not_sent"
+    assert set(response["stages"]) == expected_stages
+    assert finance_calls == []
+
+
+@pytest.mark.parametrize(
     ("delivery", "expected_delivery"),
     [(None, "unknown"), ("rejected", "rejected"), ("unknown", "unknown")],
 )

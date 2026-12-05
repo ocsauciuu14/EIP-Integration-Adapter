@@ -24,16 +24,20 @@ def test_validate_returns_shared_canonical_message():
 
 
 @pytest.mark.parametrize(
-    "mutation",
-    [
-        lambda message: message.pop("student_id"),
-        lambda message: message.update(student_id=None),
-        lambda message: message.update(student_id="  "),
-    ],
+    "field_name",
+    ["registration_id", "student_id", "course_id", "credits", "semester"],
 )
-def test_missing_null_or_empty_required_field_raises_missing_required(mutation):
+@pytest.mark.parametrize("case", ["missing", "null", "empty"])
+def test_missing_null_or_empty_required_field_raises_missing_required(
+    field_name, case
+):
     message = VALID_MESSAGE.copy()
-    mutation(message)
+    if case == "missing":
+        message.pop(field_name)
+    elif case == "null":
+        message[field_name] = None
+    else:
+        message[field_name] = "  "
 
     with pytest.raises(IntegrationError) as error_info:
         validate(message)
