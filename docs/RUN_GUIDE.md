@@ -1,35 +1,33 @@
-# Hướng dẫn cài đặt và chạy demo
+# Hướng dẫn cài đặt và chạy Backend
 
-Tài liệu dành cho SV3 - Application Integration. Hệ thống đầy đủ gồm ba tiến trình độc lập:
+Backend gồm ba tiến trình: các chương trình nguồn gửi thông điệp tới Integration Adapter, Adapter chuẩn hóa và bổ sung dữ liệu rồi gọi Finance qua HTTP. Adapter và Finance dùng hai database SQLite riêng.
 
 ```mermaid
 flowchart LR
-    S[Source Systems] -->|HTTP| A[Integration Adapter :8000]
-    A -->|HTTP POST| F[Finance System :8001]
+    S[Academic JSON / Portal XML / Legacy CSV] -->|HTTP| A[Integration Adapter :8000]
     A --> DB1[(adapter.db)]
+    A -->|HTTP POST| F[Finance System :8001]
     F --> DB2[(finance.db)]
 ```
 
-## 1. Yêu cầu môi trường
+## 1. Yêu cầu
 
-- Python 3.12
-- Không cần PostgreSQL, MySQL hay DBeaver
+- Windows PowerShell hoặc CMD.
+- Python 3.12.
+- Dependencies được khóa trong `requirements-lock.txt`.
 
 ## 2. Cài đặt lần đầu
 
 ```powershell
 git clone https://github.com/ocsauciuu14/EIP-Integration-Adapter.git
 cd EIP-Integration-Adapter
-git checkout feature/finance
-
+git checkout develop
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-python -m pip install -r requirements-lock.txt
-python -m pip check
+.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-## 3. Tạo file cấu hình
+Tạo `.env` nếu cần cấu hình địa chỉ, cổng, timeout hoặc database:
 
 ```powershell
 if (-not (Test-Path .env)) {
@@ -37,193 +35,116 @@ if (-not (Test-Path .env)) {
 }
 ```
 
-Các biến quan trọng trong `.env`:
+Các giá trị mặc định: Adapter `127.0.0.1:8000`, Finance `127.0.0.1:8001`, `database/adapter.db`, `database/finance.db`, timeout HTTP 5 giây. Có thể cấu hình bằng các biến `ADAPTER_HOST`, `ADAPTER_PORT`, `ADAPTER_BASE_URL`, `ADAPTER_DB_PATH`, `FINANCE_HOST`, `FINANCE_PORT`, `FINANCE_BASE_URL`, `FINANCE_DB_PATH` và `HTTP_TIMEOUT`.
 
-| Biến | Mặc định | Ý nghĩa |
-|---|---|---|
-| `ADAPTER_PORT` | 8000 | Port của Integration Adapter |
-| `FINANCE_PORT` | 8001 | Port của Finance System |
-| `ADAPTER_BASE_URL` | http://127.0.0.1:8000 | Adapter dùng để gửi thông điệp đi |
-| `FINANCE_BASE_URL` | http://127.0.0.1:8001 | Finance dùng để nhận thông điệp |
-| `ADAPTER_DB_PATH` | database/adapter.db | Database đơn giá tín chỉ |
-| `FINANCE_DB_PATH` | database/finance.db | Database giao dịch học phí |
-| `HTTP_TIMEOUT` | 5 | Thời gian chờ HTTP, tính bằng giây |
+## 3. Khởi tạo và kiểm tra SQLite
 
-## 4. Khởi tạo cơ sở dữ liệu
+Khởi tạo hai database theo schema hiện có và seed đơn giá:
 
 ```powershell
-python -m database.init_db
+.\.venv\Scripts\python.exe -m database.init_db
+.\.venv\Scripts\python.exe -m tests.check_database
 ```
 
-Tạo hai file:
+`database.init_db` tạo bảng nếu chưa có và thêm seed còn thiếu; lệnh này không xóa giao dịch hiện hữu. Không xóa hoặc thay database đang dùng nếu chưa chủ động sao lưu.
 
-- `database/adapter.db` chứa bảng `tuition_rates`.
-- `database/finance.db` chứa bảng `transactions`.
-
-Kiểm tra lại:
+## 4. Kiểm tra nền tảng
 
 ```powershell
-python -m tests.check_database
+.\.venv\Scripts\python.exe -m tests.check_environment
+.\.venv\Scripts\python.exe -m tests.check_schemas
+.\.venv\Scripts\python.exe -m tests.check_samples
+.\.venv\Scripts\python.exe -m tests.check_contracts
+.\.venv\Scripts\python.exe -m tests.check_database
 ```
 
-## 5. Kiểm tra nền tảng dùng chung
+## 5. Chạy toàn bộ kiểm thử
+
+Trong CMD, dùng thư mục tạm chuyên dụng để tránh lỗi quyền Windows và tắt pytest cache:
+
+```cmd
+call .venv\Scripts\activate.bat && python -m pytest -q --basetemp=D:\EIP_Test_Temp\run_%RANDOM%_%RANDOM% -p no:cacheprovider
+```
+
+Kết quả kiểm thử gần nhất được ghi trong README và `docs/SV3_Application_Integration.md`.
+
+## 6. Khởi chạy Finance và Adapter
+
+Mở terminal thứ nhất tại thư mục gốc:
 
 ```powershell
-python -m tests.check_schemas
-python -m tests.check_samples
-python -m tests.check_contracts
-python -m tests.check_database
-python -m tests.check_environment
+.\.venv\Scripts\python.exe -m finance.main
 ```
 
-## 6. Chạy kiểm thử
+Mở terminal thứ hai:
 
 ```powershell
-python -m pytest -q
+.\.venv\Scripts\python.exe -m adapter.main
 ```
 
-Toàn bộ test chạy độc lập, không cần Adapter hay Finance đang chạy.
-
-## 7. Chạy Finance System
-
-Mở terminal thứ nhất:
+Adapter mặc định sử dụng `SqliteTuitionRateRepository` với đường dẫn từ `shared/config.py`. Kiểm tra hai dịch vụ:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn finance.main:app --host 127.0.0.1 --port 8001
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8001/health
 ```
 
-Kiểm tra:
+## 7. API
 
-```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8001/health
-```
-
-Kết quả:
-
-```json
-{
-    "status": "ok",
-    "service": "finance"
-}
-```
-
-## 8. Chạy Integration Adapter
-
-Mở terminal thứ hai. Phần này thuộc phạm vi SV1, hiện chưa có trong nhánh `feature/finance`:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn adapter.main:app --host 127.0.0.1 --port 8000
-```
-
-## 9. Gửi thông điệp từ hệ thống nguồn
-
-Mở terminal thứ ba:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-
-python -m sources.academic
-python -m sources.portal
-python -m sources.legacy
-```
-
-Mỗi lệnh đọc file mẫu tương ứng trong `samples/input/` và gửi tới Adapter.
-
-| Lệnh | Nguồn | Content-Type | File mẫu |
+| Service | Method | Endpoint | Mục đích |
 |---|---|---|---|
-| `python -m sources.academic` | academic | application/json | `samples/input/academic.json` |
-| `python -m sources.portal` | portal | application/xml | `samples/input/portal.xml` |
-| `python -m sources.legacy` | legacy | text/csv | `samples/input/legacy.csv` |
+| Adapter | GET | `/health` | Health check |
+| Adapter | POST | `/api/messages/academic` | Nhận JSON (`application/json`) |
+| Adapter | POST | `/api/messages/portal` | Nhận XML (`application/xml`) |
+| Adapter | POST | `/api/messages/legacy` | Nhận CSV (`text/csv`) |
+| Finance | GET | `/health` | Health check |
+| Finance | POST | `/api/finance/transactions` | Tạo hoặc kiểm tra giao dịch idempotent |
+| Finance | GET | `/api/finance/transactions` | Liệt kê giao dịch đã lưu |
 
-Khi Adapter chưa chạy, chương trình báo lỗi kết nối và trả exit code 1.
+Adapter trả HTTP 200 khi Finance xác nhận giao dịch; lỗi đầu vào, đơn giá, Finance hoặc response được trả theo API Contract cùng `finance_delivery` và các stage đã hoàn thành. Finance trả HTTP 400 cho JSON sai cú pháp, 415 cho Content-Type không hỗ trợ, 409 cho xung đột, 422 cho dữ liệu không hợp lệ và 503 khi database không khả dụng.
 
-## 10. Kiểm tra Finance bằng Postman
+## 8. Gửi thông điệp từ ba hệ thống nguồn
 
-1. Mở Postman và chọn **Import**.
-2. Chọn file `postman/Finance_API.postman_collection.json`.
-3. Import collection `EIP Integration Adapter - Finance API`.
-4. Bấm **Run** trên collection.
-
-Collection gồm bảy request kiểm tra các nhánh xử lý của Finance API.
-
-## 11. Kiểm tra Finance bằng lệnh
+Khi cả hai dịch vụ đang chạy, mở terminal thứ ba và lần lượt chạy:
 
 ```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8001/api/finance/transactions
+.\.venv\Scripts\python.exe -m sources.academic
+.\.venv\Scripts\python.exe -m sources.portal
+.\.venv\Scripts\python.exe -m sources.legacy
 ```
 
-Kết quả:
+Mỗi lệnh gửi file mẫu trong `samples/input/` qua HTTP tới Adapter. Ba mẫu dùng cùng registration ID và cùng nội dung canonical; Finance ghi một giao dịch, các lần gửi trùng nội dung trả lại giao dịch cũ.
 
-```json
-{
-    "status": "success",
-    "total": 1,
-    "transactions": [
-        {
-            "transaction_id": 1,
-            "registration_id": "REG001",
-            "student_id": "SV001",
-            "course_id": "INT1306",
-            "credits": 3,
-            "semester": "2026-1",
-            "price_per_credit": 500000,
-            "tuition_amount": 1500000,
-            "currency": "VND",
-            "created_at": "2026-12-06T07:48:37.891Z"
-        }
-    ]
-}
-```
+## 9. Sử dụng Postman
 
-## 12. Xem lịch sử giao dịch trực tiếp
+1. Mở Postman, chọn **Import** và chọn `postman/Finance_API.postman_collection.json`.
+2. Chọn collection **EIP Integration Adapter - Finance API**.
+3. Kiểm tra `finance_base_url` là `http://127.0.0.1:8001` và `adapter_base_url` là `http://127.0.0.1:8000`.
+4. Chạy collection hoặc chọn từng request. Các test script kiểm tra status code và trường response.
+
+Collection có 7 request Finance và 6 request Adapter: health check, ba định dạng nguồn, thiếu `student_id`, và không tìm thấy đơn giá. Finance phải chạy cho các request Finance; cả Adapter và Finance phải chạy cho các request Adapter. Request Health Check khởi tạo registration ID thử nghiệm mới; khi chạy riêng các request giao dịch, hãy chạy Health Check trước. Chạy lại cả collection tạo ID mới để tránh xung đột dữ liệu giữa các lần chạy.
+
+## 10. Xem giao dịch
 
 ```powershell
-python -c "import sqlite3; from shared.config import FINANCE_DB_PATH; c=sqlite3.connect(FINANCE_DB_PATH); [print(r) for r in c.execute('select * from transactions')]"
+Invoke-RestMethod http://127.0.0.1:8001/api/finance/transactions
 ```
 
-## 13. Xử lý sự cố
+Finance trả danh sách giao dịch gồm `transaction_id`, các trường `FinanceMessage` và `created_at`.
 
-### Không kết nối được Finance
+## 11. Xóa dữ liệu demo
 
-Thông báo `CONNECTION_ERROR` hoặc `FINANCE_UNAVAILABLE` nghĩa là Finance chưa chạy. Kiểm tra:
+**Cảnh báo: lệnh dưới đây xóa toàn bộ giao dịch trong database Finance được cấu hình. Chỉ chạy nếu bạn chủ động muốn xóa dữ liệu; hãy sao lưu trước.**
 
 ```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8001/health
+.\.venv\Scripts\python.exe -c "import sqlite3; from shared.config import FINANCE_DB_PATH; connection=sqlite3.connect(FINANCE_DB_PATH); connection.execute('delete from transactions'); connection.commit(); connection.close()"
 ```
 
-### Không tìm thấy module httpx
+## 12. Tài liệu liên quan
 
-Đang dùng nhầm Python của hệ thống. Chạy lệnh sau trước khi chạy chương trình:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-### Database chưa được khởi tạo
-
-```powershell
-python -m database.init_db
-```
-
-### Giao dịch trùng lặp
-
-Finance trả HTTP 200 và giữ nguyên giao dịch cũ khi nội dung giống hệt. Trả HTTP 409 khi cùng `registration_id` nhưng nội dung khác.
-
-### Xóa dữ liệu giao dịch để demo lại
-
-```powershell
-python -c "import sqlite3; from shared.config import FINANCE_DB_PATH; c=sqlite3.connect(FINANCE_DB_PATH); c.execute('delete from transactions'); c.commit()"
-```
-
-## 14. Quy trình Git
-
-```powershell
-git status
-git add <file>
-git commit -m "<noi dung tieng Viet>"
-git push origin feature/finance
-```
-
-Không commit `.env`, `.venv/`, file SQLite, `__pycache__/` và file `.pyc`.
+- [README](../README.md)
+- [Data Mapping](../contracts/data_mapping.md)
+- [Data Contract](../contracts/data_contract.md)
+- [API Contract](../contracts/api_contract.md)
+- [SV2 Data Integration](SV2_Data_Integration.md)
+- [SV3 Application Integration](SV3_Application_Integration.md)

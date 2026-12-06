@@ -242,10 +242,10 @@ liệu và cấu trúc database dùng chung.
 | POST | /api/finance/transactions | Ghi nhận học phí |
 | GET | /api/finance/transactions | Lấy danh sách giao dịch |
 
-Các endpoint Adapter đã được triển khai trên nhánh
-`feature/normalizer`. Finance API thuộc phạm vi SV3
-và chưa có trong nhánh này. Bảng mô tả API Finance
-giữ vai trò giao ước cho giai đoạn tích hợp.
+Các endpoint Adapter và Finance đã được tích hợp trên
+nhánh `develop`. Adapter chuẩn hóa, xác thực, bổ sung
+đơn giá từ `adapter.db`, lọc thông điệp và gửi Finance
+qua HTTP. Finance lưu giao dịch trong `finance.db`.
 
 ## 10. Kiểm thử
 
@@ -263,12 +263,21 @@ python -m tests.check_database
 python -m tests.check_environment
 ```
 
-Sau khi các module nghiệp vụ và test case
-được triển khai, chạy:
+Chạy toàn bộ backend tests bằng Python 3.12 trong `.venv`:
 
 ```powershell
-python -m pytest -q
+.\.venv\Scripts\python.exe -m pytest -q
 ```
+
+Trên Windows nếu thư mục tạm mặc định bị chặn quyền, chạy
+lệnh trong CMD với thư mục test chuyên dụng:
+
+```cmd
+call .venv\Scripts\activate.bat && python -m pytest -q --basetemp=D:\EIP_Test_Temp\run_%RANDOM%_%RANDOM% -p no:cacheprovider
+```
+
+Lần kiểm thử tích hợp gần nhất: 262 PASS, 0 FAIL, 0 ERROR,
+0 SKIPPED và 1 cảnh báo deprecation Starlette/httpx.
 
 ### Các kịch bản kiểm thử chính
 
@@ -330,9 +339,10 @@ bất kỳ nhiệm vụ lập trình nào.
 
 ## 13. Trạng thái dự án
 
-Trạng thái dưới đây phản ánh nhánh `feature/normalizer`.
-Các thành phần SV2 và SV3 chưa được tích hợp đầy đủ;
-chưa thể coi toàn bộ backend là hoàn thành.
+Trạng thái dưới đây phản ánh nhánh `develop` sau khi
+tích hợp SV1, SV2 và SV3. Backend đã có đủ Adapter,
+Finance API, Repository, ba translator, Content Enricher,
+Content Filter và Finance HTTP Client.
 
 - [x] Thiết kế kiến trúc.
 - [x] Khởi tạo repository.
@@ -346,14 +356,14 @@ chưa thể coi toàn bộ backend là hoàn thành.
 - [x] Message Translator.
 - [x] Normalizer.
 - [x] Data Validation.
-- [ ] Content Enricher.
-- [ ] Content Filter.
+- [x] Content Enricher.
+- [x] Content Filter.
 - [x] Integration Pipeline.
 - [x] Adapter API.
-- [ ] Finance API.
-- [ ] Postman Collection.
-- [ ] Kiểm thử tích hợp.
-- [ ] Báo cáo và nghiệm thu.
+- [x] Finance API.
+- [x] Postman Collection.
+- [x] Kiểm thử backend tích hợp.
+- [x] Báo cáo và nghiệm thu backend.
 
 ## 14. Hướng phát triển bổ sung
 

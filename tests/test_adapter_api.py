@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from adapter import main, pipeline
+from adapter.services.tuition_repository import SqliteTuitionRateRepository
+from shared.config import ADAPTER_DB_PATH
 from shared.schemas import EnrichedMessage, FinanceMessage
 
 
@@ -155,18 +157,20 @@ def test_invalid_utf8_returns_ingress_format_error(client):
     assert response.json()["failed_stage"] == "ingress"
 
 
-def test_unconfigured_repository_returns_internal_error():
-    client = TestClient(main.create_app())
+def test_default_app_uses_configured_sqlite_tuition_repository():
+    app = main.create_app()
 
-    response = client.post(
-        "/api/messages/academic",
-        content=json.dumps({"registrationId": "REG001"}),
-        headers={"Content-Type": "application/json"},
-    )
+    repository = app.state.tuition_repository
+    assert isinstance(repository, SqliteTuitionRateRepository)
+    assert repository.db_path == ADAPTER_DB_PATH
 
-    assert response.status_code == 500
-    assert response.json()["error_code"] == "INTERNAL_ERROR"
-    assert response.json()["finance_delivery"] == "not_sent"
+
+def test_create_app_preserves_repository_dependency_injection():
+    repository = FakeRepository()
+
+    app = main.create_app(repository)
+
+    assert app.state.tuition_repository is repository
 
 
 @pytest.mark.parametrize(

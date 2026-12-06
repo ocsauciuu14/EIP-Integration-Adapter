@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from adapter.pipeline import process_message
+from adapter.services.tuition_repository import SqliteTuitionRateRepository
 from shared.contracts import TuitionRateRepository
 from shared.errors import IntegrationError
 
@@ -39,7 +40,11 @@ def create_app(
     tuition_repository: TuitionRateRepository | None = None,
 ) -> FastAPI:
     app = FastAPI(title="EIP Integration Adapter")
-    app.state.tuition_repository = tuition_repository
+    app.state.tuition_repository = (
+        tuition_repository
+        if tuition_repository is not None
+        else SqliteTuitionRateRepository()
+    )
 
     @app.get("/health")
     async def health() -> dict[str, str]:

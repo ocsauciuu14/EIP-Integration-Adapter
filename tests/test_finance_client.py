@@ -309,8 +309,46 @@ def test_send_to_finance_rejected_503(
 
 
 @pytest.mark.parametrize(
+    ("status_code", "error_code"),
+    [
+        (400, "INVALID_FORMAT"),
+        (415, "UNSUPPORTED_MEDIA_TYPE"),
+    ],
+)
+def test_send_to_finance_rejected_confirmed_request_error(
+    fake_client_factory,
+    client,
+    status_code,
+    error_code,
+):
+    fake_client_factory(
+        response=FakeResponse(
+            status_code,
+            {
+                "status": "failed",
+                "failed_stage": "finance",
+                "error_code": error_code,
+                "message": "Request rejected",
+            },
+        )
+    )
+
+    with pytest.raises(IntegrationError) as info:
+        client.send_to_finance(MESSAGE)
+
+    assert info.value.code == "FINANCE_REJECTED"
+    assert info.value.finance_delivery == "rejected"
+    assert info.value.message == "Request rejected"
+
+
+@pytest.mark.parametrize(
     ("status_code", "body", "text"),
     [
+        (400, None, ""),
+        (400, {"error_code": "INVALID_FORMAT"}, ""),
+        (400, {"status": "failed", "failed_stage": "finance", "error_code": "UNSUPPORTED_MEDIA_TYPE", "message": "wrong code"}, ""),
+        (400, "not a response object", ""),
+        (400, None, "not JSON"),
         (409, None, ""),
         (409, {"error_code": "REGISTRATION_CONFLICT"}, ""),
         (409, {"status": "failed", "failed_stage": "finance", "error_code": "INVALID_FIELD_VALUE", "message": "wrong code"}, ""),
@@ -321,6 +359,11 @@ def test_send_to_finance_rejected_503(
         (422, {"status": "failed", "failed_stage": "finance", "error_code": "DATABASE_ERROR", "message": "wrong code"}, ""),
         (422, [], ""),
         (422, None, "not JSON"),
+        (415, None, ""),
+        (415, {"error_code": "UNSUPPORTED_MEDIA_TYPE"}, ""),
+        (415, {"status": "failed", "failed_stage": "finance", "error_code": "INVALID_FORMAT", "message": "wrong code"}, ""),
+        (415, "not a response object", ""),
+        (415, None, "not JSON"),
         (503, None, ""),
         (503, {"error_code": "DATABASE_ERROR"}, ""),
         (503, {"status": "failed", "failed_stage": "finance", "error_code": "INVALID_FIELD_VALUE", "message": "wrong code"}, ""),

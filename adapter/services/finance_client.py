@@ -153,6 +153,17 @@ class FinanceClient:
                 finance_delivery="rejected"
             )
 
+        if error_code in {"INVALID_FORMAT", "UNSUPPORTED_MEDIA_TYPE"}:
+            raise IntegrationError(
+                "finance",
+                "FINANCE_REJECTED",
+                self._message_of(
+                    body,
+                    "Finance rejected the request format or media type"
+                ),
+                finance_delivery="rejected"
+            )
+
         if not self._is_accepted(response, body, payload):
             raise IntegrationError(
                 "finance",
@@ -186,8 +197,10 @@ class FinanceClient:
 
         error_code = body.get("error_code")
         expected = {
+            400: "INVALID_FORMAT",
             409: "REGISTRATION_CONFLICT",
             422: "INVALID_FIELD_VALUE",
+            415: "UNSUPPORTED_MEDIA_TYPE",
             503: "DATABASE_ERROR",
         }.get(status_code)
 

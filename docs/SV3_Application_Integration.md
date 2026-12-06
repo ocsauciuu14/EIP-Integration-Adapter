@@ -116,6 +116,8 @@ flowchart TD
 | 201 | Giao dịch mới được tạo |
 | 200 | Giao dịch trùng lặp cùng nội dung, trả giao dịch cũ |
 | 409 | `registration_id` đã tồn tại nhưng thông tin khác |
+| 400 | Request body không phải JSON hợp lệ (`INVALID_FORMAT`) |
+| 415 | Content-Type không phải `application/json` (`UNSUPPORTED_MEDIA_TYPE`) |
 | 422 | Dữ liệu FinanceMessage hoặc công thức học phí không hợp lệ |
 | 503 | Database không khả dụng |
 
@@ -166,6 +168,8 @@ Theo `contracts/data_contract.md` mục 12.2:
 | Chắc chắn chưa gửi được request | `FINANCE_UNAVAILABLE` | `not_sent` |
 | Timeout | `FINANCE_TIMEOUT` | `unknown` |
 | Mất kết nối sau khi có thể đã gửi | `FINANCE_UNAVAILABLE` | `unknown` |
+| HTTP 400, response xác nhận `INVALID_FORMAT` | `FINANCE_REJECTED` | `rejected` |
+| HTTP 415, response xác nhận `UNSUPPORTED_MEDIA_TYPE` | `FINANCE_REJECTED` | `rejected` |
 | HTTP 409 | `REGISTRATION_CONFLICT` | `rejected` |
 | HTTP 422 | `FINANCE_REJECTED` | `rejected` |
 | HTTP 503 | `FINANCE_REJECTED` | `rejected` |
@@ -182,7 +186,7 @@ Mọi lỗi đều phát sinh `IntegrationError` với `stage` là `finance`.
 
 ## 6. Postman Collection
 
-File `postman/Finance_API.postman_collection.json` gồm 7 request:
+File `postman/Finance_API.postman_collection.json` gồm 13 request: 7 request Finance và 6 request Adapter. Các request kiểm tra status code cùng các trường response quan trọng; request tạo giao dịch Finance sinh mã đăng ký thử nghiệm mới khi chạy.
 
 | Request | Kỳ vọng |
 |---|---|
@@ -193,16 +197,26 @@ File `postman/Finance_API.postman_collection.json` gồm 7 request:
 | Dữ liệu không hợp lệ - thiếu trường bắt buộc | 422 |
 | Công thức học phí sai | 422 |
 | Lấy danh sách giao dịch | 200 |
+| Adapter Health Check | 200 |
+| Academic JSON | 200 |
+| Portal XML | 200 |
+| Legacy CSV | 200 |
+| Adapter - thiếu student_id | 422 |
+| Adapter - không tìm thấy đơn giá | 422 |
 
 ## 7. Kiểm thử
 
-### 7.1. Lệnh chạy
+### 7.1. Lệnh chạy trên Windows
 
-```powershell
-python -m pytest -q
+```cmd
+call .venv\Scripts\activate.bat && python -m pytest -q --basetemp=D:\EIP_Test_Temp\run_%RANDOM%_%RANDOM% -p no:cacheprovider
 ```
 
-### 7.2. Kết quả
+### 7.2. Kết quả tích hợp hiện tại
+
+Trên Python 3.12.9, toàn bộ suite tích hợp có **262 passed, 0 failed, 0 errors, 0 skipped**. Pytest phát một cảnh báo Starlette/httpx deprecation; không tự động nâng cấp thư viện chỉ để loại bỏ cảnh báo này.
+
+Bảng dưới đây là thống kê bộ test SV3 trước khi merge, không phải tổng số test tích hợp hiện tại:
 
 | File test | Số test | Phạm vi |
 |---|---|---|
@@ -230,9 +244,6 @@ Tổng cộng: 40 test, tất cả PASS.
 | Không sửa file dùng chung | Tuân thủ hoàn toàn |
 | Không thêm thư viện ngoài `requirements.txt` | Tuân thủ hoàn toàn |
 
-## 9. Phần chưa hoàn thành
+## 9. Tình trạng sau khi tích hợp
 
-Phần thuộc phạm vi SV3 nhưng cần SV1 và SV2 hoàn thành trước:
-
-- Kiểm thử tích hợp đầu-cuối từ nguồn sang Finance (cần Normalizer, Validator, Enricher, Filter, Pipeline và Adapter API).
-- `docs/RUN_GUIDE.md` sẽ được bổ sung sau khi toàn bộ hệ thống chạy được.
+Các module SV1, SV2 và SV3 đã có trên nhánh `develop`; `docs/RUN_GUIDE.md` mô tả cách khởi chạy Adapter và Finance, gửi thông điệp từ ba source và chạy Postman Collection. Việc xây dựng Frontend nằm ngoài phạm vi SV3.
