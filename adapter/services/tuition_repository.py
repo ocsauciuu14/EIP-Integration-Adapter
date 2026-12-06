@@ -1,10 +1,14 @@
-﻿from contextlib import closing
+from contextlib import closing
+import logging
 from pathlib import Path
 import sqlite3
 
 from shared.config import ADAPTER_DB_PATH
 from shared.contracts import TuitionRate, TuitionRateRepository
 from shared.errors import IntegrationError
+
+
+logger = logging.getLogger(__name__)
 
 
 class SqliteTuitionRateRepository(TuitionRateRepository):
@@ -19,10 +23,11 @@ class SqliteTuitionRateRepository(TuitionRateRepository):
         semester: str,
     ) -> TuitionRate | None:
         if not self.db_path.is_file():
+            logger.error("Tuition database file is missing: %s", self.db_path)
             raise IntegrationError(
                 stage="content_enricher",
                 code="DATABASE_ERROR",
-                message=f"Không tìm thấy tệp cơ sở dữ liệu: {self.db_path}",
+                message="Tuition database is unavailable.",
             )
 
         query = """
@@ -38,24 +43,34 @@ class SqliteTuitionRateRepository(TuitionRateRepository):
                     cursor.execute(query, (course_id, semester))
                     row = cursor.fetchone()
         except sqlite3.Error as exc:
+            logger.exception("SQLite error while querying tuition rates")
             raise IntegrationError(
                 stage="content_enricher",
                 code="DATABASE_ERROR",
-                message=f"Lỗi truy vấn cơ sở dữ liệu đơn giá: {exc}",
+                message="Could not query tuition rate data.",
             ) from exc
 
         if row is None:
             return None
 
         price_per_credit, currency = row
-        if currency != "VND":
+        if type(price_per_credit) is not int or price_per_credit <= 0:
+            logger.error("Tuition database contains an invalid unit price")
             raise IntegrationError(
                 stage="content_enricher",
                 code="DATABASE_ERROR",
-                message=f"Đơn vị tiền tệ không hợp lệ trong cơ sở dữ liệu: {currency}",
+                message="Tuition database contains invalid rate data.",
+            )
+
+        if type(currency) is not str or currency != "VND":
+            logger.error("Tuition database contains an unsupported currency")
+            raise IntegrationError(
+                stage="content_enricher",
+                code="DATABASE_ERROR",
+                message="Tuition database contains an unsupported currency.",
             )
 
         return {
-            "price_per_credit": int(price_per_credit),
+            "price_per_credit": price_per_credit,
             "currency": "VND",
         }

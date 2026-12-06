@@ -28,11 +28,11 @@ class FakeRateRepository:
         return self.rate
 
 
-def test_enrich_matches_expected_sample() -> None:
+def test_enrich_matches_expected_sample(adapter_db_path: Path) -> None:
     """Kiểm tra kết quả làm giàu khớp 100% với samples/expected/enriched.json."""
     canonical = CanonicalMessage(**_load_expected("canonical.json"))
     expected = EnrichedMessage(**_load_expected("enriched.json"))
-    repo = SqliteTuitionRateRepository()
+    repo = SqliteTuitionRateRepository(db_path=adapter_db_path)
 
     enriched = enrich(canonical, repo)
 
@@ -105,3 +105,33 @@ def test_enrich_invalid_rate_payload_raises_database_error() -> None:
     err = exc_info.value
     assert err.stage == "content_enricher"
     assert err.code == "DATABASE_ERROR"
+
+
+@pytest.mark.parametrize(
+    "invalid_rate",
+    [
+        {},
+        {"price_per_credit": 500000},
+        {"currency": "VND"},
+        {"price_per_credit": None, "currency": "VND"},
+        {"price_per_credit": True, "currency": "VND"},
+        {"price_per_credit": 500000.0, "currency": "VND"},
+        {"price_per_credit": "500000", "currency": "VND"},
+        {"price_per_credit": 0, "currency": "VND"},
+        {"price_per_credit": -1, "currency": "VND"},
+        {"price_per_credit": 500000, "currency": "USD"},
+        {"price_per_credit": 500000, "currency": None},
+    ],
+)
+def test_enrich_rejects_invalid_repository_rates(invalid_rate: dict) -> None:
+    canonical = CanonicalMessage(**_load_expected("canonical.json"))
+    original = canonical.model_copy(deep=True)
+    repository = FakeRateRepository(rate=invalid_rate)  # type: ignore[arg-type]
+
+    with pytest.raises(IntegrationError) as exc_info:
+        enrich(canonical, repository)
+
+    assert exc_info.value.stage == "content_enricher"
+    assert exc_info.value.code == "DATABASE_ERROR"
+    assert "500000" not in exc_info.value.message
+    assert canonical == original

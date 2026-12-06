@@ -25,19 +25,41 @@ def enrich(
             ),
         )
 
-    price_per_credit = rate["price_per_credit"]
-    tuition_amount = message.credits * price_per_credit
+    try:
+        price_per_credit = rate["price_per_credit"]
+        currency = rate["currency"]
+    except (KeyError, TypeError) as exc:
+        raise IntegrationError(
+            stage="content_enricher",
+            code="DATABASE_ERROR",
+            message="Repository returned incomplete tuition rate data.",
+        ) from exc
+
+    if type(price_per_credit) is not int or price_per_credit <= 0:
+        raise IntegrationError(
+            stage="content_enricher",
+            code="DATABASE_ERROR",
+            message="Repository returned an invalid tuition rate.",
+        )
+
+    if type(currency) is not str or currency != "VND":
+        raise IntegrationError(
+            stage="content_enricher",
+            code="DATABASE_ERROR",
+            message="Repository returned an unsupported currency.",
+        )
 
     try:
+        tuition_amount = message.credits * price_per_credit
         return EnrichedMessage(
             **message.model_dump(),
             price_per_credit=price_per_credit,
             tuition_amount=tuition_amount,
-            currency=rate["currency"],
+            currency=currency,
         )
-    except (ValidationError, KeyError, TypeError) as exc:
+    except (ValidationError, TypeError, ValueError, OverflowError) as exc:
         raise IntegrationError(
             stage="content_enricher",
             code="DATABASE_ERROR",
-            message=f"Dữ liệu đơn giá từ kho lưu trữ không hợp lệ: {exc}",
+            message="Repository returned invalid tuition rate data.",
         ) from exc

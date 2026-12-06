@@ -1,48 +1,36 @@
-\# TÀI LIỆU KỸ THUẬT PHÂN HỆ DATA INTEGRATION (SV2)
+# Tài liệu kỹ thuật phân hệ Data Integration (SV2)
 
+## 1. Phạm vi nhiệm vụ (`feature/enricher`)
 
+- `adapter/services/tuition_repository.py`: truy vấn đơn giá tín chỉ từ `database/adapter.db`.
+- `adapter/patterns/content_enricher.py`: cài đặt Content Enricher để bổ sung đơn giá và tính học phí.
+- `adapter/patterns/content_filter.py`: cài đặt Content Filter để lọc trường dư thừa trước khi gửi Finance.
+- `tests/test_tuition_repository.py`, `tests/test_content_enricher.py`, `tests/test_content_filter.py`: kiểm thử Repository, Enricher và Filter.
 
-\## 1. Phạm vi nhiệm vụ (`feature/enricher`)
+## 2. Luồng xử lý dữ liệu
 
-\- `adapter/services/tuition\_repository.py`: Truy vấn đơn giá tín chỉ từ `database/adapter.db`.
+`CanonicalMessage` → **Content Enricher** (tra cứu `SqliteTuitionRateRepository`) → `EnrichedMessage` → **Content Filter** → `FinanceMessage`
 
-\- `adapter/patterns/content\_enricher.py`: Cài đặt \*\*Content Enricher\*\* bổ sung đơn giá và tính học phí.
+- **Content Enricher (`enrich`)** tra cứu `(course_id, semester)`, tính `tuition_amount = credits * price_per_credit`, giữ nguyên dữ liệu gốc và gán `currency = "VND"`.
+- Đơn giá phải là số nguyên dương và tiền tệ phải là `VND`. Dữ liệu đơn giá không hợp lệ tạo `IntegrationError` với mã `DATABASE_ERROR`.
+- **Content Filter (`filter_message`)** loại bỏ `student_name` và `email`, chỉ giữ đúng tám trường của `FinanceMessage`.
 
-\- `adapter/patterns/content\_filter.py`: Cài đặt \*\*Content Filter\*\* lọc trường dư thừa trước khi gửi Finance.
+## 3. Xử lý ngoại lệ (`IntegrationError`)
 
-\- `tests/test\_tuition\_repository.py`, `tests/test\_content\_enricher.py`, `tests/test\_content\_filter.py`: Bộ kiểm thử đơn vị Pytest (14 test cases).
+| Tình huống | `failed_stage` | `error_code` | `finance_delivery` |
+|---|---|---|---|
+| Không tìm thấy đơn giá | `content_enricher` | `RATE_NOT_FOUND` | `None` |
+| Thiếu database, lỗi truy vấn SQLite hoặc dữ liệu đơn giá không hợp lệ | `content_enricher` | `DATABASE_ERROR` | `None` |
+| Lỗi tạo mô hình FinanceMessage | `content_filter` | `FILTER_ERROR` | `None` |
 
+Response lỗi không chứa đường dẫn database hoặc chi tiết ngoại lệ SQLite. Chi tiết kỹ thuật được ghi qua logging nội bộ.
 
+## 4. Kiểm thử độc lập
 
-\## 2. Luồng xử lý dữ liệu
+Chạy trong môi trường `.venv` bằng Python 3.12:
 
-`CanonicalMessage` -> \*\*Content Enricher\*\* (tra cứu `SqliteTuitionRateRepository`) -> `EnrichedMessage` -> \*\*Content Filter\*\* -> `FinanceMessage`
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\test_tuition_repository.py tests\test_content_enricher.py tests\test_content_filter.py -q
+```
 
-
-
-\- \*\*Content Enricher (`enrich`):\*\* Tra cứu `(course\_id, semester)` trong bảng `tuition\_rates`, tính `tuition\_amount = credits \* price\_per\_credit`, giữ nguyên thông tin gốc và gắn `currency = "VND"`.
-
-\- \*\*Content Filter (`filter\_message`):\*\* Loại bỏ `student\_name`, `email`; chỉ giữ lại đúng 8 trường của `FinanceMessage`.
-
-
-
-\## 3. Xử lý ngoại lệ (`IntegrationError`)
-
-| Tình huống | `failed\_stage` | `error\_code` | `finance\_delivery` |
-
-| :--- | :--- | :--- | :--- |
-
-| Không tìm thấy đơn giá | `content\_enricher` | `RATE\_NOT\_FOUND` | `None` |
-
-| Thiếu file DB hoặc lỗi truy vấn `sqlite3` | `content\_enricher` | `DATABASE\_ERROR` | `None` |
-
-| Lỗi tạo mô hình `FinanceMessage` | `content\_filter` | `FILTER\_ERROR` | `None` |
-
-
-
-\## 4. Kiểm thử độc lập
-
-Chạy `python -m pytest -v` tại thư mục gốc sau khi kích hoạt `.venv` và chạy `python -m database.init\_db`.
-
-
-
+Kết quả nghiệm thu hiện tại: **31 passed**. Các test Repository và Enricher sử dụng database thử nghiệm riêng; không ghi vào database mặc định.
