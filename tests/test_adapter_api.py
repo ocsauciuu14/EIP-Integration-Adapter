@@ -356,6 +356,67 @@ def test_response_serialization_error_preserves_finance_acceptance(
     json.dumps(body, allow_nan=False)
 
 
+@pytest.mark.parametrize("escaped_surrogate", [r"\ud800", r"\udfff"])
+@pytest.mark.parametrize("field", ["studentName", "studentId"])
+def test_api_rejects_lone_surrogate_json_values(client, escaped_surrogate, field):
+    raw_data = (
+        '{"registrationId":"REG-SURROGATE","studentId":"SV001",'
+        '"studentName":"Valid Name","courseId":"INT1306",'
+        '"credit":3,"semester":"2026-1","' + field + '":"'
+        + escaped_surrogate + '"}'
+    )
+
+    response = client.post(
+        "/api/messages/academic",
+        content=raw_data,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error_code"] == "INVALID_FIELD_VALUE"
+    assert body["finance_delivery"] == "not_sent"
+    assert body["stages"]["raw_input"] == raw_data
+    assert response.content.decode("utf-8")
+
+
+def test_api_response_fallback_keeps_utf8_stages_and_finance_delivery(
+    client, monkeypatch
+):
+    monkeypatch.setattr(
+        main,
+        "process_message",
+        lambda *args: {
+            "status": "success",
+            "source": "academic",
+            "finance_delivery": "accepted",
+            "stages": {
+                "raw_input": "{}",
+                "validated": {"student_name": "Trần An 😊"},
+                "invalid": {"student_name": "\ud800"},
+            },
+            "finance_response": {"status": "accepted"},
+        },
+    )
+
+    response = client.post(
+        "/api/messages/academic",
+        content="{}",
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 500
+    assert response.content.decode("utf-8")
+    body = response.json()
+    assert body["status"] == "failed"
+    assert body["error_code"] == "INTERNAL_ERROR"
+    assert body["finance_delivery"] == "accepted"
+    assert body["stages"] == {
+        "raw_input": "{}",
+        "validated": {"student_name": "Trần An 😊"},
+    }
+
+
 def test_response_serialization_error_omits_only_unserializable_stage(
     client, monkeypatch
 ):

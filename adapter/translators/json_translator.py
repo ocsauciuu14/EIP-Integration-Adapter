@@ -46,6 +46,26 @@ def _parse_integer(value: str) -> int:
         ) from exc
 
 
+def _validate_unicode(value: Any) -> None:
+    """Reject strings containing lone surrogate code points."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise IntegrationError(
+                stage="translator",
+                code="INVALID_FIELD_VALUE",
+                message="Academic JSON contains invalid Unicode text.",
+            ) from exc
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _validate_unicode(key)
+            _validate_unicode(item)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_unicode(item)
+
+
 def translate_json(raw_data: str) -> dict[str, Any]:
     """Parse one Academic JSON object and map it to canonical field names."""
     try:
@@ -68,6 +88,8 @@ def translate_json(raw_data: str) -> dict[str, Any]:
             code="INVALID_FORMAT",
             message="Academic JSON message must be an object.",
         )
+
+    _validate_unicode(source_message)
 
     translated = {
         canonical_name: source_message[source_name]

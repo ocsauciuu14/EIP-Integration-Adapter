@@ -81,6 +81,34 @@ def test_translate_valid_json_with_finite_numbers():
     assert result["student_name"] == "Student"
 
 
+@pytest.mark.parametrize("escaped_surrogate", [r"\ud800", r"\udfff"])
+@pytest.mark.parametrize("field", ["studentName", "studentId"])
+def test_translate_rejects_lone_unicode_surrogates(escaped_surrogate, field):
+    raw_data = '{"' + field + '":"' + escaped_surrogate + '"}'
+
+    with pytest.raises(IntegrationError) as error_info:
+        translate_json(raw_data)
+
+    assert error_info.value.code == "INVALID_FIELD_VALUE"
+
+
+def test_translate_preserves_valid_unicode_text():
+    result = translate_json(
+        '{"studentName":"Nguyễn An 😊","studentId":"SV-東京"}'
+    )
+
+    assert result["student_name"] == "Nguyễn An 😊"
+    assert result["student_id"] == "SV-東京"
+
+
+def test_translate_rejects_lone_surrogate_in_nested_or_key_text():
+    for raw_data in (r'{"metadata":{"label":"\ud800"}}', r'{"\udfff":1}'):
+        with pytest.raises(IntegrationError) as error_info:
+            translate_json(raw_data)
+
+        assert error_info.value.code == "INVALID_FIELD_VALUE"
+
+
 def test_translate_rejects_integer_beyond_python_conversion_limit():
     oversized_integer = "9" * 5000
 

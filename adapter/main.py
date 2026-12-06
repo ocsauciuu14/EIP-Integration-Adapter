@@ -155,19 +155,31 @@ def _json_response(
 ) -> JSONResponse:
     try:
         json.dumps(content, allow_nan=False)
+        return JSONResponse(content=content, status_code=status_code)
     except (TypeError, ValueError, OverflowError, RecursionError):
         logger.exception("Adapter response could not be serialized as JSON")
-        fallback = {
-            "status": "failed",
-            "failed_stage": "response",
-            "error_code": "INTERNAL_ERROR",
-            "message": "Adapter could not create a valid JSON response.",
-            "finance_delivery": _finance_delivery_from_result(content),
-            "stages": _serializable_stages(content.get("stages")),
-        }
-        return JSONResponse(content=fallback, status_code=500)
+        return _fallback_json_response(content)
+    except UnicodeError:
+        logger.exception("Adapter response contains text that is not valid UTF-8")
+        return _fallback_json_response(content)
 
-    return JSONResponse(content=content, status_code=status_code)
+
+def _fallback_json_response(content: dict[str, Any]) -> JSONResponse:
+    fallback = {
+        "status": "failed",
+        "failed_stage": "response",
+        "error_code": "INTERNAL_ERROR",
+        "message": "Adapter could not create a valid JSON response.",
+        "finance_delivery": _finance_delivery_from_result(content),
+        "stages": _serializable_stages(content.get("stages")),
+    }
+    try:
+        return JSONResponse(content=fallback, status_code=500)
+    except (TypeError, ValueError, OverflowError, RecursionError, UnicodeError):
+        logger.exception("Adapter could not serialize its fallback response")
+        fallback["stages"] = {}
+        fallback["finance_delivery"] = "unknown"
+        return JSONResponse(content=fallback, status_code=500)
 
 
 def _finance_delivery_from_result(content: dict[str, Any]) -> str:
@@ -193,8 +205,14 @@ def _serializable_stages(value: Any) -> dict[str, Any]:
     stages: dict[str, Any] = {}
     for stage_name, stage_value in value.items():
         try:
-            json.dumps(stage_value, allow_nan=False)
-        except (TypeError, ValueError, OverflowError, RecursionError):
+            JSONResponse(content={stage_name: stage_value})
+        except (
+            TypeError,
+            ValueError,
+            OverflowError,
+            RecursionError,
+            UnicodeError,
+        ):
             logger.warning(
                 "Omitting non-serializable response stage %r",
                 stage_name,
