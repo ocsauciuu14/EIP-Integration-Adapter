@@ -1,0 +1,559 @@
+{
+  "info": {
+    "name": "EIP Integration Adapter - Finance API",
+    "description": "Bo Postman Collection cho Finance System.\n\nYeu cau: Finance System phai chay o port 8001.\n\nBien moi truong theo Collection Variables:\n- adapter_base_url: http://127.0.0.1:8000\n- finance_base_url: http://127.0.0.1:8001\n\nLuu y: Request mau lay dung du lieu trong samples/expected/finance.json.\n\nC?c request Adapter ???c ??nh d?u CH? T?CH H?P ADAPTER; ch?a ch?y th?c t? v? Adapter thu?c SV1.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "finance_base_url",
+      "value": "http://127.0.0.1:8001",
+      "type": "string"
+    },
+    {
+      "key": "adapter_base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{finance_base_url}}/health",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Kiem tra Finance System dang phan hoi HTTP.\n\nKy vong: HTTP 200, status = ok, service = finance."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);",
+              "pm.collectionVariables.set(\"test_registration_id\", \"SV3-\" + suffix);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"ok\"); });",
+              "pm.test(\"Response field service is valid\", function () { pm.expect(body.service).to.eql(\"finance\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tao giao dich hoc phi moi",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registration_id\": \"{{test_registration_id}}\",\n    \"student_id\": \"SV001\",\n    \"course_id\": \"INT1306\",\n    \"credits\": 3,\n    \"semester\": \"2026-1\",\n    \"price_per_credit\": 500000,\n    \"tuition_amount\": 1500000,\n    \"currency\": \"VND\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{finance_base_url}}/api/finance/transactions",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "api",
+            "finance",
+            "transactions"
+          ]
+        },
+        "description": "Tiep nhan giao dich hoc phi moi.\n\nKy vong: HTTP 201, status = accepted, co transaction_id.\nNeu chay lai voi cung du lieu: HTTP 200 va tra ve giao dich cu (khong ghi them)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 201 for fresh registration\", function () { pm.response.to.have.status(201); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"accepted\"); });",
+              "pm.test(\"Response field registration_id is valid\", function () { pm.expect(body.registration_id).to.eql(pm.collectionVariables.get(\"test_registration_id\")); });",
+              "pm.test(\"Response field tuition_amount is valid\", function () { pm.expect(body.tuition_amount).to.eql(1500000); });",
+              "pm.test(\"transaction_id is positive integer\", function () { const id = pm.response.json().transaction_id; pm.expect(Number.isInteger(id) && id > 0).to.be.true; });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Giao dich trung lap - cung noi dung",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registration_id\": \"{{test_registration_id}}\",\n    \"student_id\": \"SV001\",\n    \"course_id\": \"INT1306\",\n    \"credits\": 3,\n    \"semester\": \"2026-1\",\n    \"price_per_credit\": 500000,\n    \"tuition_amount\": 1500000,\n    \"currency\": \"VND\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{finance_base_url}}/api/finance/transactions",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "api",
+            "finance",
+            "transactions"
+          ]
+        },
+        "description": "Chay lai cung du lieu tren.\n\nKy vong: HTTP 200, transaction_id giong lan truoc, khong ghi them giao dich."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 200 for duplicate\", function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Existing transaction is returned\", function () { pm.expect(body.status).to.eql(\"accepted\"); pm.expect(body.registration_id).to.eql(pm.collectionVariables.get(\"test_registration_id\")); pm.expect(body.tuition_amount).to.eql(1500000); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Xung dot - cung registration_id khac noi dung",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registration_id\": \"{{test_registration_id}}\",\n    \"student_id\": \"SV001\",\n    \"course_id\": \"INT1306\",\n    \"credits\": 4,\n    \"semester\": \"2026-1\",\n    \"price_per_credit\": 500000,\n    \"tuition_amount\": 2000000,\n    \"currency\": \"VND\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{finance_base_url}}/api/finance/transactions",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "api",
+            "finance",
+            "transactions"
+          ]
+        },
+        "description": "Cung registration_id nhung thong tin khac.\n\nKy vong: HTTP 409, error_code = REGISTRATION_CONFLICT."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 409\", function () { pm.response.to.have.status(409); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Conflict response is confirmed\", function () { pm.expect(body.error_code).to.eql(\"REGISTRATION_CONFLICT\"); pm.expect(body.failed_stage).to.eql(\"finance\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Du lieu khong hop le - thieu truong bat buoc",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registration_id\": \"REG002\",\n    \"course_id\": \"INT1306\",\n    \"credits\": 3,\n    \"semester\": \"2026-1\",\n    \"price_per_credit\": 500000,\n    \"tuition_amount\": 1500000,\n    \"currency\": \"VND\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{finance_base_url}}/api/finance/transactions",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "api",
+            "finance",
+            "transactions"
+          ]
+        },
+        "description": "Thieu student_id.\n\nKy vong: HTTP 422, error_code = INVALID_FIELD_VALUE."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 422\", function () { pm.response.to.have.status(422); });",
+              "pm.test(\"Finance error code is present\", function () { pm.expect(pm.response.json().error_code).to.eql(\"INVALID_FIELD_VALUE\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cong thuc hoc phi sai",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registration_id\": \"REG003\",\n    \"student_id\": \"SV003\",\n    \"course_id\": \"INT1306\",\n    \"credits\": 3,\n    \"semester\": \"2026-1\",\n    \"price_per_credit\": 500000,\n    \"tuition_amount\": 999,\n    \"currency\": \"VND\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{finance_base_url}}/api/finance/transactions",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "api",
+            "finance",
+            "transactions"
+          ]
+        },
+        "description": "tuition_amount khong bang credits * price_per_credit.\n\nKy vong: HTTP 422, error_code = INVALID_FIELD_VALUE."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 422\", function () { pm.response.to.have.status(422); });",
+              "pm.test(\"Finance error code is present\", function () { pm.expect(pm.response.json().error_code).to.eql(\"INVALID_FIELD_VALUE\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lay danh sach giao dich",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{finance_base_url}}/api/finance/transactions",
+          "host": [
+            "{{finance_base_url}}"
+          ],
+          "path": [
+            "api",
+            "finance",
+            "transactions"
+          ]
+        },
+        "description": "Ky vong: HTTP 200, status = success, total = so giao dich, moi giao dich co transaction_id va created_at dinh dang ISO 8601."
+      },
+      "description": "",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 200\", function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"List response fields are present\", function () { pm.expect(body.status).to.eql(\"success\"); pm.expect(body.total).to.be.a(\"number\"); pm.expect(body.transactions).to.be.an(\"array\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adapter Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{adapter_base_url}}/health"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 200\", function () { pm.response.to.have.status(200); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"ok\"); });",
+              "pm.test(\"Response field service is valid\", function () { pm.expect(body.service).to.eql(\"adapter\"); });"
+            ]
+          }
+        }
+      ],
+      "description": "CH? T?CH H?P ADAPTER: endpoint thu?c SV1, ch?a ki?m ch?ng tr?n nh?nh feature/finance."
+    },
+    {
+      "name": "Academic JSON",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{adapter_base_url}}/api/messages/academic"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registrationId\": \"{{test_registration_id}}\",\n    \"studentId\": \"SV001\",\n    \"studentName\": \"Nguyen Van A\",\n    \"courseId\": \"INT1306\",\n    \"credit\": 3,\n    \"semester\": \"2026-1\",\n    \"email\": \"sv001@example.com\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 200\", function () { pm.response.to.have.status(200); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"success\"); });",
+              "pm.test(\"Stages and Finance response are present\", function () { pm.expect(body.stages).to.be.an(\"object\"); pm.expect(body.finance_response).to.be.an(\"object\"); });"
+            ]
+          }
+        }
+      ],
+      "description": "CH? T?CH H?P ADAPTER: d?ng payload m?u; endpoint thu?c SV1. K? v?ng HTTP 200, status=success, c? stages v? finance_response."
+    },
+    {
+      "name": "Portal XML",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/xml"
+          }
+        ],
+        "url": {
+          "raw": "{{adapter_base_url}}/api/messages/portal"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<registration>\n    <id>{{test_registration_id}}</id>\n    <student>\n        <code>SV001</code>\n        <name>Nguyen Van A</name>\n        <email>sv001@example.com</email>\n    </student>\n    <subject>\n        <code>INT1306</code>\n        <credits>3</credits>\n    </subject>\n    <term>2026-1</term>\n</registration>",
+          "options": {
+            "raw": {
+              "language": "xml"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 200\", function () { pm.response.to.have.status(200); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"success\"); });",
+              "pm.test(\"Stages and Finance response are present\", function () { pm.expect(body.stages).to.be.an(\"object\"); pm.expect(body.finance_response).to.be.an(\"object\"); });"
+            ]
+          }
+        }
+      ],
+      "description": "CH? T?CH H?P ADAPTER: d?ng payload m?u; endpoint thu?c SV1. K? v?ng HTTP 200, status=success, c? stages v? finance_response."
+    },
+    {
+      "name": "Legacy CSV",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "text/csv"
+          }
+        ],
+        "url": {
+          "raw": "{{adapter_base_url}}/api/messages/legacy"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "reg_id,msv,ho_ten,mhp,so_tc,hoc_ky,email\n{{test_registration_id}},SV001,Nguyen Van A,INT1306,3,2026-1,sv001@example.com",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 200\", function () { pm.response.to.have.status(200); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"success\"); });",
+              "pm.test(\"Stages and Finance response are present\", function () { pm.expect(body.stages).to.be.an(\"object\"); pm.expect(body.finance_response).to.be.an(\"object\"); });"
+            ]
+          }
+        }
+      ],
+      "description": "CH? T?CH H?P ADAPTER: d?ng payload m?u; endpoint thu?c SV1. K? v?ng HTTP 200, status=success, c? stages v? finance_response."
+    },
+    {
+      "name": "Adapter - thi?u student_id",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{adapter_base_url}}/api/messages/academic"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registrationId\": \"REG002\",\n    \"studentName\": \"Nguyen Van B\",\n    \"courseId\": \"INT1306\",\n    \"credit\": 3,\n    \"semester\": \"2026-1\",\n    \"email\": \"sv002@example.com\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 422\", function () { pm.response.to.have.status(422); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"failed\"); });",
+              "pm.test(\"Response field error_code is valid\", function () { pm.expect(body.error_code).to.eql(\"MISSING_REQUIRED_FIELD\"); });"
+            ]
+          }
+        }
+      ],
+      "description": "CH? T?CH H?P ADAPTER: endpoint thu?c SV1. K? v?ng HTTP 422 v? error_code=MISSING_REQUIRED_FIELD."
+    },
+    {
+      "name": "Adapter - kh?ng t?m th?y ??n gi?",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{adapter_base_url}}/api/messages/academic"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"registrationId\": \"REG003\",\n    \"studentId\": \"SV003\",\n    \"studentName\": \"Nguyen Van C\",\n    \"courseId\": \"UNKNOWN\",\n    \"credit\": 3,\n    \"semester\": \"2026-1\",\n    \"email\": \"sv003@example.com\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP status is 422\", function () { pm.response.to.have.status(422); });",
+              "let body = {};",
+              "try { body = pm.response.json(); } catch (e) { pm.expect.fail(\"Response must be JSON\"); }",
+              "pm.test(\"Response field status is valid\", function () { pm.expect(body.status).to.eql(\"failed\"); });",
+              "pm.test(\"Response field error_code is valid\", function () { pm.expect(body.error_code).to.eql(\"RATE_NOT_FOUND\"); });"
+            ]
+          }
+        }
+      ],
+      "description": "CH? T?CH H?P ADAPTER: endpoint thu?c SV1. K? v?ng HTTP 422 v? error_code=RATE_NOT_FOUND."
+    }
+  ]
+}
