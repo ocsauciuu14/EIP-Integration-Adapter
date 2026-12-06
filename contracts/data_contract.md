@@ -162,6 +162,8 @@ IntegrationError với stage là finance.
 | Timeout | FINANCE_TIMEOUT | unknown |
 | Finance xác nhận xung đột giao dịch | REGISTRATION_CONFLICT | rejected |
 | Finance xác nhận từ chối dữ liệu | FINANCE_REJECTED | rejected |
+| Finance xác nhận JSON request sai cú pháp (HTTP 400, INVALID_FORMAT) | FINANCE_REJECTED | rejected |
+| Finance xác nhận Content-Type không hỗ trợ (HTTP 415, UNSUPPORTED_MEDIA_TYPE) | FINANCE_REJECTED | rejected |
 | Mất kết nối sau khi có thể đã gửi | FINANCE_UNAVAILABLE | unknown |
 | Response không hợp lệ | FINANCE_REJECTED | unknown |
 | Không xác định được kết quả ghi nhận | FINANCE_REJECTED | unknown |
@@ -169,6 +171,13 @@ IntegrationError với stage là finance.
 Không kết luận giao dịch bị từ chối chỉ dựa
 vào HTTP Status Code nếu response không đủ
 thông tin xác nhận.
+
+Với HTTP 400 và 415 từ Finance, chỉ dùng trạng
+thái rejected khi response JSON có đủ bốn trường
+cơ bản, status là failed, failed_stage là finance,
+message không rỗng và error_code lần lượt khớp
+INVALID_FORMAT hoặc UNSUPPORTED_MEDIA_TYPE.
+Response thiếu hoặc sai cấu trúc dùng unknown.
 
 Trạng thái rejected không có nghĩa là chưa từng
 tồn tại giao dịch có cùng registration_id.

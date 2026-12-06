@@ -1,7 +1,31 @@
+# Python virtual environment
 .venv/
+venv/
+
+# Python cache
 __pycache__/
-.env
 *.pyc
+*.pyo
+
+# Environment configuration
+.env
+
 # SQLite database
 database/*.db
 database/*.db-*
+
+# Testing cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Task assignment document
+/Phan_cong_SV1_System_Integration.docx
+
+# Operating system
+.DS_Store
+Thumbs.db
