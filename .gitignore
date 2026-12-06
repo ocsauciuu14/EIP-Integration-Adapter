@@ -30,6 +30,9 @@ htmlcov/
 .vscode/
 .idea/
 
+# Task assignment document
+/Phan_cong_SV1_System_Integration.docx
+
 # Operating system
 .DS_Store
 Thumbs.db
