@@ -8,6 +8,7 @@ khong anh huong database phat trien.
 
 import sqlite3
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,52 @@ def test_create_transaction_conflict(repository):
         repository.create_transaction(other)
 
     assert info.value.existing["registration_id"] == "REG001"
+
+
+def test_concurrent_duplicate_transactions_are_idempotent(repository):
+    """Two concurrent identical writes keep one transaction."""
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(
+                repository.create_transaction,
+                VALID_PAYLOAD
+            )
+            for _ in range(2)
+        ]
+        results = [future.result(timeout=10) for future in futures]
+
+    assert sorted(existed for _, existed in results) == [False, True]
+    assert results[0][0]["transaction_id"] == (
+        results[1][0]["transaction_id"]
+    )
+    assert len(repository.list_transactions()) == 1
+
+
+def test_concurrent_conflicting_transactions_return_conflict(repository):
+    """Concurrent writes with different contents report a conflict."""
+    conflicting_payload = dict(VALID_PAYLOAD)
+    conflicting_payload["credits"] = 4
+    conflicting_payload["tuition_amount"] = 2000000
+
+    def create_or_conflict(payload):
+        try:
+            return repository.create_transaction(payload)
+        except TransactionConflict as error:
+            return error
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(create_or_conflict, payload)
+            for payload in (VALID_PAYLOAD, conflicting_payload)
+        ]
+        results = [future.result(timeout=10) for future in futures]
+
+    assert sum(isinstance(result, TransactionConflict) for result in results) == 1
+    assert sum(
+        isinstance(result, tuple) and result[1] is False
+        for result in results
+    ) == 1
+    assert len(repository.list_transactions()) == 1
 
 
 def test_list_transactions(repository):
@@ -306,3 +353,48 @@ def test_api_error_response_has_four_fields(client):
         "error_code",
         "message"
     }
+
+
+def test_create_transaction_api_rejects_non_json_content_type(client):
+    response = client.post(
+        "/api/finance/transactions",
+        content='{"registration_id":"REG001"}',
+        headers={"Content-Type": "text/plain"}
+    )
+
+    assert response.status_code == 415
+    assert response.json()["error_code"] == "UNSUPPORTED_MEDIA_TYPE"
+    assert len(response.json()) == 4
+
+
+def test_create_transaction_api_rejects_malformed_json(client):
+    response = client.post(
+        "/api/finance/transactions",
+        content="{bad json",
+        headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error_code"] == "INVALID_FORMAT"
+    assert len(response.json()) == 4
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["credits", "price_per_credit", "tuition_amount"]
+)
+def test_create_transaction_api_rejects_sqlite_integer_overflow(
+    client,
+    field
+):
+    payload = dict(VALID_PAYLOAD)
+    payload[field] = 2 ** 63
+
+    response = client.post(
+        "/api/finance/transactions",
+        json=payload
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "INVALID_FIELD_VALUE"
+    assert len(response.json()) == 4

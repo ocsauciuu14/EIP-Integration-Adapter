@@ -93,6 +93,9 @@ class FinanceRepository:
         conn = self._connect()
 
         try:
+            # Lock out competing writers before checking uniqueness.
+            conn.execute("BEGIN IMMEDIATE")
+
             existing = self._find_by_registration_id(
                 conn,
                 message["registration_id"]
@@ -100,6 +103,7 @@ class FinanceRepository:
 
             if existing is not None:
                 if self._same_content(existing, message):
+                    conn.commit()
                     return existing, True
 
                 raise TransactionConflict(existing)
@@ -130,8 +134,6 @@ class FinanceRepository:
                 )
             )
 
-            conn.commit()
-
             transaction_id = cursor.lastrowid
 
             created = self._find_by_id(
@@ -145,6 +147,7 @@ class FinanceRepository:
                     "vua tao moi"
                 )
 
+            conn.commit()
             return created, False
 
         except TransactionConflict:

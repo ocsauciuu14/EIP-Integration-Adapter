@@ -15,7 +15,10 @@ import httpx
 import pytest
 
 from adapter.services import finance_client
-from adapter.services.finance_client import FinanceClient
+from adapter.services.finance_client import (
+    FinanceClient,
+    send_to_finance,
+)
 from shared.errors import IntegrationError
 from shared.schemas import FinanceMessage
 
@@ -218,12 +221,7 @@ def test_send_to_finance_connect_timeout(
     fake_client_factory,
     client
 ):
-    """ConnectTimeout duoc bao not_sent, khong phai unknown.
-
-    HTTPX ke thua ConnectTimeout tu TimeoutException,
-    nen phai bat truoc de khong nham thanh timeout
-    khi request chua chắc chắn gui duoc.
-    """
+    """ConnectTimeout follows the contract's timeout=unknown rule."""
     fake_client_factory(
         error=httpx.ConnectTimeout("connect timeout")
     )
@@ -232,8 +230,8 @@ def test_send_to_finance_connect_timeout(
         client.send_to_finance(MESSAGE)
 
     error = info.value
-    assert error.code == "FINANCE_UNAVAILABLE"
-    assert error.finance_delivery == "not_sent"
+    assert error.code == "FINANCE_TIMEOUT"
+    assert error.finance_delivery == "unknown"
 
 
 def test_send_to_finance_conflict(
@@ -287,6 +285,67 @@ def test_send_to_finance_rejected_422(
     assert error.finance_delivery == "rejected"
 
 
+def test_send_to_finance_rejected_503(
+    fake_client_factory,
+    client
+):
+    fake_client_factory(
+        response=FakeResponse(
+            503,
+            {
+                "status": "failed",
+                "failed_stage": "finance",
+                "error_code": "DATABASE_ERROR",
+                "message": "Finance unavailable"
+            }
+        )
+    )
+
+    with pytest.raises(IntegrationError) as info:
+        client.send_to_finance(MESSAGE)
+
+    assert info.value.code == "FINANCE_REJECTED"
+    assert info.value.finance_delivery == "rejected"
+
+
+@pytest.mark.parametrize(
+    ("status_code", "body", "text"),
+    [
+        (409, None, ""),
+        (409, {"error_code": "REGISTRATION_CONFLICT"}, ""),
+        (409, {"status": "failed", "failed_stage": "finance", "error_code": "INVALID_FIELD_VALUE", "message": "wrong code"}, ""),
+        (409, "not a response object", ""),
+        (409, None, "not JSON"),
+        (422, None, ""),
+        (422, {"error_code": "INVALID_FIELD_VALUE"}, ""),
+        (422, {"status": "failed", "failed_stage": "finance", "error_code": "DATABASE_ERROR", "message": "wrong code"}, ""),
+        (422, [], ""),
+        (422, None, "not JSON"),
+        (503, None, ""),
+        (503, {"error_code": "DATABASE_ERROR"}, ""),
+        (503, {"status": "failed", "failed_stage": "finance", "error_code": "INVALID_FIELD_VALUE", "message": "wrong code"}, ""),
+        (503, "not a response object", ""),
+        (503, None, "not JSON"),
+    ]
+)
+def test_unconfirmed_error_response_is_unknown(
+    fake_client_factory,
+    client,
+    status_code,
+    body,
+    text
+):
+    fake_client_factory(
+        response=FakeResponse(status_code, body, text)
+    )
+
+    with pytest.raises(IntegrationError) as info:
+        client.send_to_finance(MESSAGE)
+
+    assert info.value.code == "FINANCE_REJECTED"
+    assert info.value.finance_delivery == "unknown"
+
+
 def test_send_to_finance_invalid_response(
     fake_client_factory,
     client
@@ -305,6 +364,38 @@ def test_send_to_finance_invalid_response(
     error = info.value
     assert error.code == "FINANCE_REJECTED"
     assert error.finance_delivery == "unknown"
+
+
+@pytest.mark.parametrize("transaction_id", [0, -1, True])
+def test_send_to_finance_rejects_invalid_transaction_id(
+    fake_client_factory,
+    client,
+    transaction_id
+):
+    body = dict(ACCEPTED_BODY)
+    body["transaction_id"] = transaction_id
+    fake_client_factory(response=FakeResponse(201, body))
+
+    with pytest.raises(IntegrationError) as info:
+        client.send_to_finance(MESSAGE)
+
+    assert info.value.finance_delivery == "unknown"
+
+
+@pytest.mark.parametrize("tuition_amount", ["1500000", True, 999])
+def test_send_to_finance_rejects_invalid_tuition_amount(
+    fake_client_factory,
+    client,
+    tuition_amount
+):
+    body = dict(ACCEPTED_BODY)
+    body["tuition_amount"] = tuition_amount
+    fake_client_factory(response=FakeResponse(201, body))
+
+    with pytest.raises(IntegrationError) as info:
+        client.send_to_finance(MESSAGE)
+
+    assert info.value.finance_delivery == "unknown"
 
 
 def test_send_to_finance_mismatched_amount(
@@ -376,3 +467,18 @@ def test_send_to_finance_no_retry(
         client.send_to_finance(MESSAGE)
 
     assert len(fake.calls) == 1
+
+
+def test_module_level_send_to_finance_uses_configured_client(monkeypatch):
+    class StubClient:
+        def send_to_finance(self, message):
+            assert message is MESSAGE
+            return {"status": "accepted"}
+
+    monkeypatch.setattr(
+        finance_client,
+        "get_client",
+        lambda: StubClient()
+    )
+
+    assert send_to_finance(MESSAGE) == {"status": "accepted"}

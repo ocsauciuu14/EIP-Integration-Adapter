@@ -74,15 +74,6 @@ class FinanceClient:
                     }
                 )
 
-        except httpx.ConnectTimeout as e:
-            # Request chua chắc chắn gui duoc toi Finance.
-            raise IntegrationError(
-                "finance",
-                "FINANCE_UNAVAILABLE",
-                f"Khong ket noi duoc Finance tai {url}: {e}",
-                finance_delivery="not_sent"
-            ) from e
-
         except httpx.ConnectError as e:
             # Request chua chắc chắn gui duoc toi Finance.
             raise IntegrationError(
@@ -123,7 +114,12 @@ class FinanceClient:
         """Kiem tra phan hoi cua Finance va quyet dinh ket qua."""
         body = self._parse_body(response)
 
-        if response.status_code == 409:
+        error_code = self._confirmed_error_code(
+            response.status_code,
+            body
+        )
+
+        if error_code == "REGISTRATION_CONFLICT":
             raise IntegrationError(
                 "finance",
                 "REGISTRATION_CONFLICT",
@@ -135,7 +131,7 @@ class FinanceClient:
                 finance_delivery="rejected"
             )
 
-        if response.status_code == 422:
+        if error_code == "INVALID_FIELD_VALUE":
             raise IntegrationError(
                 "finance",
                 "FINANCE_REJECTED",
@@ -146,7 +142,7 @@ class FinanceClient:
                 finance_delivery="rejected"
             )
 
-        if response.status_code == 503:
+        if error_code == "DATABASE_ERROR":
             raise IntegrationError(
                 "finance",
                 "FINANCE_REJECTED",
@@ -171,6 +167,35 @@ class FinanceClient:
 
         return body
 
+    @staticmethod
+    def _confirmed_error_code(
+        status_code: int,
+        body: Any
+    ) -> str | None:
+        """Return a contract-confirmed Finance rejection code."""
+        if not isinstance(body, dict):
+            return None
+
+        if (
+            body.get("status") != "failed"
+            or body.get("failed_stage") != "finance"
+            or not isinstance(body.get("message"), str)
+            or not body["message"].strip()
+        ):
+            return None
+
+        error_code = body.get("error_code")
+        expected = {
+            409: "REGISTRATION_CONFLICT",
+            422: "INVALID_FIELD_VALUE",
+            503: "DATABASE_ERROR",
+        }.get(status_code)
+
+        if expected is not None and error_code == expected:
+            return expected
+
+        return None
+
     def _is_accepted(
         self,
         response: httpx.Response,
@@ -189,7 +214,11 @@ class FinanceClient:
 
         transaction_id = body.get("transaction_id")
 
-        if not isinstance(transaction_id, int):
+        if (
+            not isinstance(transaction_id, int)
+            or isinstance(transaction_id, bool)
+            or transaction_id <= 0
+        ):
             return False
 
         if body.get("registration_id") != payload[
@@ -197,9 +226,12 @@ class FinanceClient:
         ]:
             return False
 
-        if body.get("tuition_amount") != payload[
-            "tuition_amount"
-        ]:
+        tuition_amount = body.get("tuition_amount")
+        if (
+            not isinstance(tuition_amount, int)
+            or isinstance(tuition_amount, bool)
+            or tuition_amount != payload["tuition_amount"]
+        ):
             return False
 
         return True
@@ -250,8 +282,16 @@ def get_client() -> FinanceClient:
     )
 
 
+def send_to_finance(
+    message: FinanceMessage
+) -> dict[str, Any]:
+    """Send a FinanceMessage through the configured Finance client."""
+    return get_client().send_to_finance(message)
+
+
 __all__ = [
     "FinanceClient",
     "get_client",
+    "send_to_finance",
     "TRANSACTIONS_ENDPOINT",
 ]

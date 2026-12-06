@@ -11,6 +11,7 @@ Chay du lieu:
     uvicorn finance.main:app --port 8001
 """
 
+import json
 import logging
 
 from typing import Any
@@ -29,6 +30,14 @@ from shared.schemas import FinanceMessage
 
 
 logger = logging.getLogger("finance")
+
+SQLITE_INTEGER_MIN = -(2 ** 63)
+SQLITE_INTEGER_MAX = (2 ** 63) - 1
+SQLITE_INTEGER_FIELDS = (
+    "credits",
+    "price_per_credit",
+    "tuition_amount",
+)
 
 app = FastAPI(
     title="Finance System",
@@ -95,17 +104,46 @@ async def health():
 @app.post("/api/finance/transactions")
 async def create_transaction(request: Request):
     """Tiep nhan va ghi nhan giao dich hoc phi."""
-    body = await request.json()
+    content_type = request.headers.get("content-type", "")
+    media_type = content_type.split(";", 1)[0].strip().lower()
+
+    if media_type != "application/json":
+        return error_response(
+            415,
+            "UNSUPPORTED_MEDIA_TYPE",
+            "Content-Type phai la application/json"
+        )
+
+    try:
+        body = await request.json()
+
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return error_response(
+            400,
+            "INVALID_FORMAT",
+            "Request body khong phai JSON hop le"
+        )
 
     # --- Kiem tra du lieu dau vao ---
     try:
         message = validate_message(body)
 
-    except ValidationError as e:
+    except ValidationError:
         return error_response(
             422,
             "INVALID_FIELD_VALUE",
-            f"Du lieu khong hop le: {e}"
+            "Du lieu FinanceMessage khong hop le"
+        )
+
+    if any(
+        getattr(message, field) < SQLITE_INTEGER_MIN
+        or getattr(message, field) > SQLITE_INTEGER_MAX
+        for field in SQLITE_INTEGER_FIELDS
+    ):
+        return error_response(
+            422,
+            "INVALID_FIELD_VALUE",
+            "Gia tri so vuot pham vi SQLite INTEGER"
         )
 
     if not check_tuition_formula(message):
@@ -126,21 +164,20 @@ async def create_transaction(request: Request):
             )
         )
 
-    except TransactionConflict as e:
+    except TransactionConflict:
         return error_response(
             409,
             "REGISTRATION_CONFLICT",
-            f"{e}. Giao dich da ton tai voi "
-            f"noi dung khac: {e.existing}"
+            "registration_id da ton tai voi noi dung khac"
         )
 
     except FinanceRepositoryError as e:
-        logger.error("Loi database Finance: %s", e)
+        logger.error("Loi database Finance khi ghi giao dich: %s", e)
 
         return error_response(
             503,
             "DATABASE_ERROR",
-            f"Khong ghi duoc giao dich: {e}"
+            "Finance tam thoi khong the ghi giao dich"
         )
 
     if existed:
@@ -192,7 +229,7 @@ async def list_transactions():
         return error_response(
             503,
             "DATABASE_ERROR",
-            f"Khong doc duoc danh sach giao dich: {e}"
+            "Finance tam thoi khong the doc danh sach giao dich"
         )
 
     return {
