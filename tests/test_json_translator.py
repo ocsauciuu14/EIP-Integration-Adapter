@@ -50,3 +50,41 @@ def test_translate_does_not_coerce_non_integer_json_credit(credits):
 
     assert type(result["credits"]) is type(credits)
     assert result["credits"] == credits
+
+
+@pytest.mark.parametrize(
+    ("raw_data", "expected_code"),
+    [
+        ('{"credit":NaN}', "INVALID_FORMAT"),
+        ('{"credit":Infinity}', "INVALID_FORMAT"),
+        ('{"studentName":-Infinity}', "INVALID_FORMAT"),
+        ('{"metadata":{"score":NaN}}', "INVALID_FORMAT"),
+        ('{"credit":1e999}', "INVALID_FIELD_VALUE"),
+        ('{"studentName":1e999}', "INVALID_FIELD_VALUE"),
+    ],
+)
+def test_non_finite_json_values_are_rejected(raw_data, expected_code):
+    with pytest.raises(IntegrationError) as error_info:
+        translate_json(raw_data)
+
+    assert error_info.value.code == expected_code
+
+
+def test_translate_valid_json_with_finite_numbers():
+    result = translate_json(
+        '{"registrationId":"REG001","credit":3,'
+        '"studentName":"Student"}'
+    )
+
+    assert result["registration_id"] == "REG001"
+    assert result["credits"] == 3
+    assert result["student_name"] == "Student"
+
+
+def test_translate_rejects_integer_beyond_python_conversion_limit():
+    oversized_integer = "9" * 5000
+
+    with pytest.raises(IntegrationError) as error_info:
+        translate_json('{"credit":' + oversized_integer + '}')
+
+    assert error_info.value.code == "INVALID_FIELD_VALUE"

@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from shared.contracts import TuitionRateRepository
@@ -6,6 +7,9 @@ from shared.schemas import CanonicalMessage, EnrichedMessage, FinanceMessage
 
 from adapter.patterns.normalizer import normalize
 from adapter.patterns.validator import validate
+
+
+logger = logging.getLogger(__name__)
 
 
 def enrich(
@@ -113,6 +117,10 @@ def process_message(
             finance_accepted=finance_accepted,
         )
     except Exception:
+        logger.exception(
+            "Unexpected pipeline failure during stage %s",
+            current_stage,
+        )
         error = IntegrationError(
             stage=current_stage,
             code="INTERNAL_ERROR",

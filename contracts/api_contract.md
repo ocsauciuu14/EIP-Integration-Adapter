@@ -135,11 +135,15 @@ HTTP 200: Giao dịch có cùng registration_id và cùng nội dung đã tồn 
 
 HTTP 409: registration_id đã tồn tại nhưng thông tin khác với giao dịch đã lưu.
 
+HTTP 400: Request body không phải JSON hợp lệ. Finance Response sử dụng error_code INVALID_FORMAT.
+
+HTTP 415: Content-Type không phải application/json. Finance Response sử dụng error_code UNSUPPORTED_MEDIA_TYPE.
+
 HTTP 422: Dữ liệu FinanceMessage hoặc công thức học phí không hợp lệ.
 
 HTTP 503: Database không khả dụng.
 
-Finance Response lỗi sử dụng các trường status, failed_stage, error_code và message. failed_stage có giá trị finance.
+Finance Response lỗi sử dụng các trường status, failed_stage, error_code và message. failed_stage có giá trị finance. Với hai trường hợp trên, status có giá trị failed.
 
 ## 9. API lấy danh sách giao dịch Finance
 

@@ -223,7 +223,7 @@ Dữ liệu kiểm thử:
 Không tự ý thay đổi các giao ước, mô hình dữ
 liệu và cấu trúc database dùng chung.
 
-## 9. Danh sách API dự kiến
+## 9. API theo kiến trúc dự án
 
 ### Integration Adapter - Port 8000
 
@@ -242,8 +242,10 @@ liệu và cấu trúc database dùng chung.
 | POST | /api/finance/transactions | Ghi nhận học phí |
 | GET | /api/finance/transactions | Lấy danh sách giao dịch |
 
-Các API trên đang ở giai đoạn thiết kế và sẽ
-được triển khai trong quá trình phát triển.
+Các endpoint Adapter đã được triển khai trên nhánh
+`feature/normalizer`. Finance API thuộc phạm vi SV3
+và chưa có trong nhánh này. Bảng mô tả API Finance
+giữ vai trò giao ước cho giai đoạn tích hợp.
 
 ## 10. Kiểm thử
 
@@ -328,6 +330,10 @@ bất kỳ nhiệm vụ lập trình nào.
 
 ## 13. Trạng thái dự án
 
+Trạng thái dưới đây phản ánh nhánh `feature/normalizer`.
+Các thành phần SV2 và SV3 chưa được tích hợp đầy đủ;
+chưa thể coi toàn bộ backend là hoàn thành.
+
 - [x] Thiết kế kiến trúc.
 - [x] Khởi tạo repository.
 - [x] Canonical Data Model.
@@ -336,15 +342,15 @@ bất kỳ nhiệm vụ lập trình nào.
 - [x] API Contract.
 - [x] Dữ liệu mẫu.
 - [x] Khởi tạo SQLite.
-- [ ] Nghiệm thu môi trường lập trình.
-- [ ] Message Translator.
-- [ ] Normalizer.
-- [ ] Data Validation.
+- [x] Nghiệm thu môi trường lập trình.
+- [x] Message Translator.
+- [x] Normalizer.
+- [x] Data Validation.
 - [ ] Content Enricher.
 - [ ] Content Filter.
-- [ ] Integration Pipeline.
-- [ ] Adapter API.
-- [ ] Financve API.
+- [x] Integration Pipeline.
+- [x] Adapter API.
+- [ ] Finance API.
 - [ ] Postman Collection.
 - [ ] Kiểm thử tích hợp.
 - [ ] Báo cáo và nghiệm thu.

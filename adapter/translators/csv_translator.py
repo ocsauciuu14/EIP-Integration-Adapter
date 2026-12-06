@@ -61,7 +61,11 @@ def translate_csv(raw_data: str) -> dict[str, Any]:
     if isinstance(credit_text, str):
         stripped_credit = credit_text.strip()
         if _INTEGER_TEXT.fullmatch(stripped_credit):
-            translated["credits"] = int(stripped_credit)
+            try:
+                translated["credits"] = int(stripped_credit)
+            except ValueError:
+                # Preserve the source value so Validator reports it.
+                pass
 
     for optional_field in ("student_name", "email"):
         translated.setdefault(optional_field, None)

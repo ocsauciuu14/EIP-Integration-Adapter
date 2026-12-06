@@ -1,7 +1,10 @@
+import json
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from adapter.pipeline import process_message
 from shared.contracts import TuitionRateRepository
@@ -28,6 +31,8 @@ _HTTP_STATUS_BY_ERROR = {
     "FINANCE_UNAVAILABLE": 503,
     "FINANCE_TIMEOUT": 504,
 }
+_FINANCE_DELIVERIES = {"not_sent", "rejected", "unknown", "accepted"}
+logger = logging.getLogger(__name__)
 
 
 def create_app(
@@ -91,13 +96,29 @@ def create_app(
             return _error_response(error, {})
 
         try:
-            result = process_message(source, raw_data, repository)
+            result = await run_in_threadpool(
+                process_message,
+                source,
+                raw_data,
+                repository,
+            )
         except Exception:
+            logger.exception("Unexpected exception escaped the integration pipeline")
             error = IntegrationError(
                 stage="adapter",
                 code="INTERNAL_ERROR",
                 message="An unexpected error occurred in the adapter.",
-                finance_delivery="not_sent",
+                finance_delivery="unknown",
+            )
+            return _error_response(error, {})
+
+        if not isinstance(result, dict):
+            logger.error("Integration pipeline returned a non-dictionary result")
+            error = IntegrationError(
+                stage="adapter",
+                code="INTERNAL_ERROR",
+                message="An unexpected error occurred in the adapter.",
+                finance_delivery="unknown",
             )
             return _error_response(error, {})
 
@@ -105,9 +126,9 @@ def create_app(
             status_code = _HTTP_STATUS_BY_ERROR.get(
                 result.get("error_code"), 500
             )
-            return JSONResponse(content=result, status_code=status_code)
+            return _json_response(result, status_code)
 
-        return JSONResponse(content=result, status_code=200)
+        return _json_response(result, 200)
 
     return app
 
@@ -117,10 +138,70 @@ def _error_response(
     stages: dict[str, Any],
 ) -> JSONResponse:
     response = error.to_dict()
-    response["finance_delivery"] = error.finance_delivery or "not_sent"
+    delivery = error.finance_delivery
+    response["finance_delivery"] = (
+        delivery
+        if isinstance(delivery, str) and delivery in _FINANCE_DELIVERIES
+        else "unknown"
+    )
     response["stages"] = stages
     status_code = _HTTP_STATUS_BY_ERROR.get(error.code, 500)
-    return JSONResponse(content=response, status_code=status_code)
+    return _json_response(response, status_code)
+
+
+def _json_response(
+    content: dict[str, Any],
+    status_code: int,
+) -> JSONResponse:
+    try:
+        json.dumps(content, allow_nan=False)
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        logger.exception("Adapter response could not be serialized as JSON")
+        fallback = {
+            "status": "failed",
+            "failed_stage": "response",
+            "error_code": "INTERNAL_ERROR",
+            "message": "Adapter could not create a valid JSON response.",
+            "finance_delivery": _finance_delivery_from_result(content),
+            "stages": _serializable_stages(content.get("stages")),
+        }
+        return JSONResponse(content=fallback, status_code=500)
+
+    return JSONResponse(content=content, status_code=status_code)
+
+
+def _finance_delivery_from_result(content: dict[str, Any]) -> str:
+    delivery = content.get("finance_delivery")
+    if isinstance(delivery, str) and delivery in _FINANCE_DELIVERIES:
+        return delivery
+
+    finance_response = content.get("finance_response")
+    if (
+        content.get("status") == "success"
+        and isinstance(finance_response, dict)
+        and finance_response.get("status") == "accepted"
+    ):
+        return "accepted"
+
+    return "unknown"
+
+
+def _serializable_stages(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+
+    stages: dict[str, Any] = {}
+    for stage_name, stage_value in value.items():
+        try:
+            json.dumps(stage_value, allow_nan=False)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            logger.warning(
+                "Omitting non-serializable response stage %r",
+                stage_name,
+            )
+            continue
+        stages[stage_name] = stage_value
+    return stages
 
 
 app = create_app()

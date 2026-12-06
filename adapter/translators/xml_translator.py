@@ -47,7 +47,11 @@ def translate_xml(raw_data: str) -> dict[str, Any]:
         if canonical_name == "credits":
             stripped_value = value.strip()
             if _INTEGER_TEXT.fullmatch(stripped_value):
-                value = int(stripped_value)
+                try:
+                    value = int(stripped_value)
+                except ValueError:
+                    # Preserve the source value so Validator reports it.
+                    pass
 
         translated[canonical_name] = value
 

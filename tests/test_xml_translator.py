@@ -61,3 +61,14 @@ def test_invalid_credit_text_is_preserved_for_validator(credits):
     )
 
     assert result["credits"] == credits
+
+
+def test_5000_digit_credit_text_is_preserved_for_validator():
+    oversized_integer = "9" * 5000
+    result = translate_xml(
+        "<registration><subject><credits>"
+        + oversized_integer
+        + "</credits></subject></registration>"
+    )
+
+    assert result["credits"] == oversized_integer

@@ -63,3 +63,12 @@ def test_invalid_credit_text_is_preserved_for_validator(credits):
     result = translate_csv(f"so_tc\n{credits}\n")
 
     assert result["credits"] == credits
+
+
+def test_5000_digit_credit_text_is_preserved_for_validator():
+    oversized_integer = "9" * 5000
+    result = translate_csv(
+        "reg_id,so_tc\nREG001," + oversized_integer
+    )
+
+    assert result["credits"] == oversized_integer
