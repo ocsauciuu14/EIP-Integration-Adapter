@@ -1,0 +1,104 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overview — EIP Integration Adapter</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">EIP Integration<span>Chủ đề 11 • Adapter &amp; Finance</span></div>
+    <a class="nav-link active" href="index.html">01. Overview (Tổng quan)</a>
+    <a class="nav-link" href="integration.html">02. Integration (Tích hợp)</a>
+    <a class="nav-link" href="finance.html">03. Finance (Giao dịch)</a>
+    <a class="nav-link" href="test-cases.html">04. Test Cases (Kiểm thử)</a>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <h1>Tổng quan kiến trúc &amp; Trạng thái hệ thống</h1>
+      <div class="health-group">
+        <span id="adapter-health" class="pill"><span class="dot"></span>Adapter (:8000): Đang kiểm tra...</span>
+        <span id="finance-health" class="pill"><span class="dot"></span>Finance (:8001): Đang kiểm tra...</span>
+        <button class="btn btn-sm" onclick="loadOverview()">Làm mới</button>
+      </div>
+    </header>
+    <section class="content">
+      <div class="grid-4">
+        <div class="card"><div class="stat-label">Tổng giao dịch Finance</div><div class="stat-value" id="stat-total">—</div></div>
+        <div class="card"><div class="stat-label">Tổng học phí ghi nhận</div><div class="stat-value" id="stat-amount">—</div></div>
+        <div class="card"><div class="stat-label">Nguồn dữ liệu hỗ trợ</div><div class="stat-value">JSON • XML • CSV</div></div>
+        <div class="card"><div class="stat-label">Mô hình thông điệp</div><div class="stat-value">CDM (VND)</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Luồng xử lý Enterprise Integration Patterns (EIP)</div>
+        <div class="arch-flow">
+          <div class="arch-node"><strong>1. Source Systems</strong><small>Academic / Portal / Legacy</small></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-node"><strong>2. Normalizer</strong><small>Chuẩn hóa về CDM</small></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-node"><strong>3. Validator</strong><small>Kiểm tra trường bắt buộc</small></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-node"><strong>4. Content Enricher</strong><small>Tra đơn giá &amp; tính học phí</small></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-node"><strong>5. Content Filter</strong><small>Lọc dữ liệu gửi Finance</small></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-node"><strong>6. Finance System</strong><small>HTTP POST :8001 (SQLite)</small></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Công nghệ sử dụng</div>
+          <div class="tags">
+            <span class="tag">Python 3.12</span>
+            <span class="tag">FastAPI</span>
+            <span class="tag">SQLite (adapter.db &amp; finance.db)</span>
+            <span class="tag">Pydantic v2</span>
+            <span class="tag">HTTPX</span>
+            <span class="tag">Pytest</span>
+            <span class="tag">HTML5 / CSS3 / Vanilla JS</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Giao dịch mới nhất tại Finance</div>
+          <table>
+            <thead><tr><th>Mã ĐK</th><th>Sinh viên</th><th>Học phần</th><th>Học phí</th></tr></thead>
+            <tbody id="recent-tbody"><tr><td colspan="4">Đang tải dữ liệu...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    async function loadOverview() {
+      refreshAllHealth();
+      const tbody = document.getElementById("recent-tbody");
+      try {
+        const res = await fetchFinanceTransactions();
+        const list = res.transactions || [];
+        document.getElementById("stat-total").textContent = res.total ?? list.length;
+        const sum = list.reduce((acc, t) => acc + (t.tuition_amount || 0), 0);
+        document.getElementById("stat-amount").textContent = formatVND(sum);
+        if (!list.length) {
+          tbody.innerHTML = "<tr><td colspan='4'>Chưa có giao dịch nào trong finance.db</td></tr>";
+          return;
+        }
+        tbody.innerHTML = list.slice(-5).reverse().map(t => `
+          <tr>
+            <td><strong>${t.registration_id}</strong></td>
+            <td>${t.student_id}</td>
+            <td>${t.course_id} (${t.credits} TC)</td>
+            <td>${formatVND(t.tuition_amount)}</td>
+          </tr>`).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4">Không kết nối được Finance API (${err.message})</td></tr>`;
+      }
+    }
+    document.addEventListener("DOMContentLoaded", loadOverview);
+  </script>
+</body>
+</html>
