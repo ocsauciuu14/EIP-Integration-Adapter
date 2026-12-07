@@ -1,0 +1,194 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Integration Test Center — EIP Integration Adapter</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">EIP Integration<span>Chủ đề 11 • Adapter &amp; Finance</span></div>
+    <a class="nav-link" href="index.html">01. Overview (Tổng quan)</a>
+    <a class="nav-link" href="integration.html">02. Integration (Tích hợp)</a>
+    <a class="nav-link" href="finance.html">03. Finance (Giao dịch)</a>
+    <a class="nav-link active" href="test-cases.html">04. Test Cases (Kiểm thử)</a>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <h1>Integration Test Center (Kiểm thử API trực tiếp)</h1>
+      <div class="health-group">
+        <span id="adapter-health" class="pill"><span class="dot"></span>Adapter (:8000)</span>
+        <span id="finance-health" class="pill"><span class="dot"></span>Finance (:8001)</span>
+        <button class="btn btn-sm" onclick="refreshAllHealth()">Kiểm tra dịch vụ</button>
+      </div>
+    </header>
+    <section class="content">
+      <div class="grid-4">
+        <div class="card"><div class="stat-label">Tổng số kịch bản</div><div class="stat-value" id="sum-total">10</div></div>
+        <div class="card"><div class="stat-label">Số lượng PASS</div><div class="stat-value text-ok" id="sum-pass">0</div></div>
+        <div class="card"><div class="stat-label">Số lượng FAIL</div><div class="stat-value text-err" id="sum-fail">0</div></div>
+        <div class="card"><div class="stat-label">Chưa chạy</div><div class="stat-value" id="sum-pending">10</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Chạy nhóm kịch bản tự động</span>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="runGroup('auto')">Chạy tự động (TC01–TC09)</button>
+            <button class="btn btn-sm" onclick="runGroup('valid')">Nhóm hợp lệ (TC01–TC03)</button>
+            <button class="btn btn-sm" onclick="runGroup('validation')">Nhóm lỗi dữ liệu (TC04–TC07)</button>
+            <button class="btn btn-sm" onclick="runGroup('conflict')">Nhóm trùng lặp &amp; xung đột (TC08–TC09)</button>
+            <button class="btn btn-sm" onclick="resetResults()">Đặt lại</button>
+          </div>
+        </div>
+        <div class="alert alert-warn">
+          <strong>Hướng dẫn kiểm thử TC10 — Finance Unavailable (Expected HTTP 503):</strong><br />
+          Trình duyệt không điều khiển tiến trình Backend. Để kiểm thử kịch bản <strong>TC10</strong>:
+          (1) Chuyển sang cửa sổ Terminal đang chạy dịch vụ Finance (cổng <code>8001</code>) và nhấn <code>Ctrl + C</code> để dừng dịch vụ;
+          (2) Nhấn nút <strong>Chạy</strong> ở dòng <strong>TC10 (Finance Unavailable)</strong> bên dưới để xác nhận Adapter trả về <code>HTTP 503</code>;
+          (3) Khởi động lại dịch vụ Finance bằng lệnh <code>uvicorn finance.main:app --port 8001</code> sau khi kiểm thử xong.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Danh sách 10 kịch bản kiểm thử</div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã</th>
+                <th>Kịch bản</th>
+                <th>Endpoint &amp; Content-Type</th>
+                <th>Kết quả mong đợi</th>
+                <th>Kết quả thực tế</th>
+                <th>Phản hồi</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="tc-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Chi tiết Request &amp; Response Body (<span id="detail-title">Chưa chọn kịch bản</span>)</div>
+        <pre id="tc-detail">Nhấn nút "Chạy" hoặc bấm vào một dòng kịch bản bất kỳ để xem chi tiết Request và Response Body...</pre>
+      </div>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    const results = new Array(EIP_CONFIG.testCases.length).fill(null);
+
+    function updateSummary() {
+      const pass = results.filter(r => r && r.status === "PASS").length;
+      const fail = results.filter(r => r && r.status === "FAIL").length;
+      const pending = results.filter(r => r === null).length;
+      document.getElementById("sum-total").textContent = results.length;
+      document.getElementById("sum-pass").textContent = pass;
+      document.getElementById("sum-fail").textContent = fail;
+      document.getElementById("sum-pending").textContent = pending;
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("tc-tbody");
+      tbody.innerHTML = EIP_CONFIG.testCases.map((tc, idx) => {
+        const r = results[idx];
+        const actualText = r ? `HTTP ${r.httpStatus} (${r.actualCode})` : "—";
+        const timeText = r ? `${r.durationMs} ms` : "—";
+        let badgeHtml = `<span class="badge badge-wait">CHƯA CHẠY</span>`;
+        if (r && r.status === "PASS") badgeHtml = `<span class="badge badge-ok">PASS</span>`;
+        if (r && r.status === "FAIL") badgeHtml = `<span class="badge badge-err">FAIL</span>`;
+        return `
+          <tr class="clickable" onclick="showDetail(${idx})">
+            <td><strong>${tc.id}</strong></td>
+            <td><strong>${tc.name}</strong>${tc.manualNote ? `<br><small style="color:#b45309;">${tc.manualNote}</small>` : ""}</td>
+            <td><code>POST /api/messages/${tc.source}</code><br><small>${tc.contentType}</small></td>
+            <td>Expected HTTP ${tc.expectedStatus}<br><small>${tc.expectedCode}</small></td>
+            <td>${actualText}</td>
+            <td>${timeText}</td>
+            <td>${badgeHtml}</td>
+            <td><button class="btn btn-sm" onclick="event.stopPropagation(); runSingleTest(${idx})">Chạy</button></td>
+          </tr>`;
+      }).join("");
+      updateSummary();
+    }
+
+    function showDetail(idx) {
+      const tc = EIP_CONFIG.testCases[idx];
+      const r = results[idx];
+      document.getElementById("detail-title").textContent = `${tc.id} — ${tc.name}`;
+      const payload = {
+        scenario: `${tc.id} - ${tc.name}`,
+        request: {
+          method: "POST",
+          url: `${EIP_CONFIG.adapterUrl}/api/messages/${tc.source}`,
+          headers: { "Content-Type": tc.contentType },
+          body: tc.body
+        },
+        expected: {
+          httpStatus: tc.expectedStatus,
+          code: tc.expectedCode
+        },
+        actual: r ? {
+          status: r.status,
+          httpStatus: r.httpStatus,
+          code: r.actualCode,
+          durationMs: r.durationMs,
+          responseBody: r.responseBody
+        } : "Chưa thực thi"
+      };
+      document.getElementById("tc-detail").textContent = JSON.stringify(payload, null, 2);
+    }
+
+    async function runSingleTest(idx) {
+      const tc = EIP_CONFIG.testCases[idx];
+      try {
+        const { httpStatus, durationMs, data } = await sendAdapterMessage(tc.source, tc.contentType, tc.body);
+        const actualCode = data.status === "success" ? "SUCCESS" : (data.error_code || "HTTP_ERROR");
+        const isPass = httpStatus === tc.expectedStatus && actualCode === tc.expectedCode;
+        results[idx] = {
+          status: isPass ? "PASS" : "FAIL",
+          httpStatus,
+          actualCode,
+          durationMs,
+          responseBody: data
+        };
+      } catch (err) {
+        results[idx] = {
+          status: "FAIL",
+          httpStatus: 0,
+          actualCode: "NETWORK_ERROR",
+          durationMs: 0,
+          responseBody: { error: err.message }
+        };
+      }
+      renderTable();
+      showDetail(idx);
+    }
+
+    async function runGroup(groupName) {
+      for (let i = 0; i < EIP_CONFIG.testCases.length; i++) {
+        const tc = EIP_CONFIG.testCases[i];
+        if (groupName === "auto" && tc.group !== "outage") {
+          await runSingleTest(i);
+        } else if (tc.group === groupName) {
+          await runSingleTest(i);
+        }
+      }
+    }
+
+    function resetResults() {
+      results.fill(null);
+      renderTable();
+      document.getElementById("detail-title").textContent = "Chưa chọn kịch bản";
+      document.getElementById("tc-detail").textContent = "Đã đặt lại kết quả kiểm thử.";
+    }
+
+    document.addEventListener("DOMContentLoaded", renderTable);
+  </script>
+</body>
+</html>

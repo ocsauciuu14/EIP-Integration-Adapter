@@ -1,0 +1,110 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finance — EIP Integration Adapter</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">EIP Integration<span>Chủ đề 11 • Adapter &amp; Finance</span></div>
+    <a class="nav-link" href="index.html">01. Overview (Tổng quan)</a>
+    <a class="nav-link" href="integration.html">02. Integration (Tích hợp)</a>
+    <a class="nav-link active" href="finance.html">03. Finance (Giao dịch)</a>
+    <a class="nav-link" href="test-cases.html">04. Test Cases (Kiểm thử)</a>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <h1>Quản lý giao dịch học phí (SQLite finance.db)</h1>
+      <div class="health-group">
+        <span id="adapter-health" class="pill"><span class="dot"></span>Adapter (:8000)</span>
+        <span id="finance-health" class="pill"><span class="dot"></span>Finance (:8001)</span>
+        <button class="btn btn-primary btn-sm" onclick="loadTransactions()">Tải lại dữ liệu</button>
+      </div>
+    </header>
+    <section class="content">
+      <div class="grid-4">
+        <div class="card"><div class="stat-label">Tổng giao dịch</div><div class="stat-value" id="fin-total">0</div></div>
+        <div class="card"><div class="stat-label">Tổng học phí ghi nhận</div><div class="stat-value" id="fin-sum">0 VND</div></div>
+        <div class="card"><div class="stat-label">Endpoint dữ liệu</div><div class="stat-value" style="font-size:15px;">GET /api/finance/transactions</div></div>
+        <div class="card"><div class="stat-label">Chế độ lưu trữ</div><div class="stat-value" style="font-size:15px;">Chỉ đọc (Chống ghi trùng)</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Danh sách giao dịch học phí thực tế (<span id="tx-count">0</span> bản ghi)</span>
+          <input id="search-input" type="text" placeholder="Tìm theo Mã ĐK, Mã SV, Mã HP..." oninput="renderTable()" />
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Mã ĐK</th>
+                <th>Mã SV</th>
+                <th>Mã HP</th>
+                <th>Học kỳ</th>
+                <th>Tín chỉ</th>
+                <th>Đơn giá</th>
+                <th>Tổng học phí</th>
+                <th>Thời gian ghi nhận</th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody"><tr><td colspan="9">Đang tải dữ liệu từ Finance API...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    let allTransactions = [];
+
+    async function loadTransactions() {
+      refreshAllHealth();
+      const tbody = document.getElementById("tx-tbody");
+      try {
+        const res = await fetchFinanceTransactions();
+        allTransactions = res.transactions || [];
+        document.getElementById("fin-total").textContent = res.total ?? allTransactions.length;
+        const totalAmount = allTransactions.reduce((s, t) => s + (t.tuition_amount || 0), 0);
+        document.getElementById("fin-sum").textContent = formatVND(totalAmount);
+        renderTable();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="9">Không tải được giao dịch từ Finance (${err.message})</td></tr>`;
+      }
+    }
+
+    function renderTable() {
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const filtered = allTransactions.filter(t =>
+        !q ||
+        String(t.registration_id).toLowerCase().includes(q) ||
+        String(t.student_id).toLowerCase().includes(q) ||
+        String(t.course_id).toLowerCase().includes(q)
+      );
+      document.getElementById("tx-count").textContent = filtered.length;
+      const tbody = document.getElementById("tx-tbody");
+      if (!filtered.length) {
+        tbody.innerHTML = "<tr><td colspan='9'>Chưa có giao dịch phù hợp trong finance.db.</td></tr>";
+        return;
+      }
+      tbody.innerHTML = filtered.map(t => `
+        <tr>
+          <td>#${t.transaction_id}</td>
+          <td><strong>${t.registration_id}</strong></td>
+          <td>${t.student_id}</td>
+          <td>${t.course_id}</td>
+          <td>${t.semester}</td>
+          <td>${t.credits}</td>
+          <td>${formatVND(t.price_per_credit)}</td>
+          <td><strong>${formatVND(t.tuition_amount)}</strong></td>
+          <td>${t.created_at}</td>
+        </tr>`).join("");
+    }
+    document.addEventListener("DOMContentLoaded", loadTransactions);
+  </script>
+</body>
+</html>

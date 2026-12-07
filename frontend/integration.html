@@ -1,0 +1,108 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Integration — EIP Integration Adapter</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">EIP Integration<span>Chủ đề 11 • Adapter &amp; Finance</span></div>
+    <a class="nav-link" href="index.html">01. Overview (Tổng quan)</a>
+    <a class="nav-link active" href="integration.html">02. Integration (Tích hợp)</a>
+    <a class="nav-link" href="finance.html">03. Finance (Giao dịch)</a>
+    <a class="nav-link" href="test-cases.html">04. Test Cases (Kiểm thử)</a>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <h1>Tích hợp &amp; Trực quan hóa từng giai đoạn EIP</h1>
+      <div class="health-group">
+        <span id="adapter-health" class="pill"><span class="dot"></span>Adapter (:8000)</span>
+        <span id="finance-health" class="pill"><span class="dot"></span>Finance (:8001)</span>
+      </div>
+    </header>
+    <section class="content">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">1. Thông điệp đầu vào (Source System)</div>
+          <div class="form-row">
+            <select id="source-select" onchange="loadSample()">
+              <option value="academic">Academic System (JSON)</option>
+              <option value="portal">Student Portal (XML)</option>
+              <option value="legacy">Legacy System (CSV)</option>
+            </select>
+            <button class="btn" onclick="loadSample()">Nạp mẫu chuẩn REG001</button>
+            <button class="btn btn-primary" onclick="submitMessage()">Gửi tới Adapter</button>
+          </div>
+          <div class="stat-label" style="margin-bottom:8px;">Content-Type: <strong id="ct-label">application/json</strong></div>
+          <textarea id="raw-input"></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-title">2. Kết quả từng chặng xử lý (Pipeline Stages)</div>
+          <div id="status-banner" style="margin-bottom:12px;"></div>
+          <div id="stages-container" class="stage-list">
+            <div class="stat-label">Nhấn "Gửi tới Adapter" để xem dữ liệu biến đổi qua Normalizer, Validator, Content Enricher, Content Filter và Finance.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    function loadSample() {
+      const src = document.getElementById("source-select").value;
+      const sample = EIP_CONFIG.samples[src];
+      document.getElementById("ct-label").textContent = sample.contentType;
+      document.getElementById("raw-input").value = sample.body;
+    }
+
+    async function submitMessage() {
+      const src = document.getElementById("source-select").value;
+      const ct = EIP_CONFIG.samples[src].contentType;
+      const raw = document.getElementById("raw-input").value;
+      const banner = document.getElementById("status-banner");
+      const container = document.getElementById("stages-container");
+      banner.innerHTML = `<div class="alert">Đang gửi thông điệp tới Adapter...</div>`;
+      container.innerHTML = "";
+
+      try {
+        const { httpStatus, data } = await sendAdapterMessage(src, ct, raw);
+        if (data.status === "success") {
+          banner.innerHTML = `<div class="alert alert-ok"><strong>THÀNH CÔNG (HTTP ${httpStatus}):</strong> Đã chuẩn hóa, bổ sung học phí, lọc và ghi nhận tại Finance.</div>`;
+        } else {
+          banner.innerHTML = `<div class="alert alert-err"><strong>THẤT BẠI tại [${data.failed_stage}] (${data.error_code} — HTTP ${httpStatus}):</strong> ${data.message} <br><small>finance_delivery: <strong>${data.finance_delivery}</strong></small></div>`;
+        }
+
+        const stageDefs = [
+          ["raw_input", "Stage 0: Raw Input (Dữ liệu thô)"],
+          ["normalized", "Stage 1: Normalizer (Canonical Data Model)"],
+          ["validated", "Stage 2: Data Validation"],
+          ["enriched", "Stage 3: Content Enricher (Bổ sung đơn giá & học phí)"],
+          ["filtered", "Stage 4: Content Filter (FinanceMessage)"]
+        ];
+        const stages = data.stages || {};
+        let html = "";
+        for (const [key, title] of stageDefs) {
+          if (stages[key] !== undefined) {
+            const formatted = typeof stages[key] === "string" ? stages[key] : JSON.stringify(stages[key], null, 2);
+            html += `<div class="stage-box ok"><div class="stage-head"><span>${title}</span><span class="badge badge-ok">PASS</span></div><pre>${formatted}</pre></div>`;
+          }
+        }
+        if (data.finance_response) {
+          html += `<div class="stage-box ok"><div class="stage-head"><span>Stage 5: Finance System Response</span><span class="badge badge-ok">ACCEPTED</span></div><pre>${JSON.stringify(data.finance_response, null, 2)}</pre></div>`;
+        }
+        if (data.status === "failed") {
+          html += `<div class="stage-box fail"><div class="stage-head"><span>Lỗi tại: ${data.failed_stage}</span><span class="badge badge-err">${data.error_code}</span></div><pre>${JSON.stringify(data, null, 2)}</pre></div>`;
+        }
+        container.innerHTML = html;
+      } catch (err) {
+        banner.innerHTML = `<div class="alert alert-err">Lỗi kết nối tới Adapter (${err.message}). Kiểm tra dịch vụ cổng 8000 hoặc cấu hình CORS.</div>`;
+      }
+    }
+    document.addEventListener("DOMContentLoaded", loadSample);
+  </script>
+</body>
+</html>
