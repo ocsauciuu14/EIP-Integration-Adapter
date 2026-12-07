@@ -1,6 +1,6 @@
 ﻿const EIP_CONFIG = {
-  adapterUrl: "http://127.0.0.1:8000",
-  financeUrl: "http://127.0.0.1:8001",
+  adapterUrl: "/adapter",
+  financeUrl: "/finance",
   samples: {
     academic: {
       contentType: "application/json",

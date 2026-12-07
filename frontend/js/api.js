@@ -16,8 +16,8 @@
 }
 
 function refreshAllHealth() {
-  checkServiceHealth(EIP_CONFIG.adapterUrl, "adapter-health", "Adapter (:8000)");
-  checkServiceHealth(EIP_CONFIG.financeUrl, "finance-health", "Finance (:8001)");
+  checkServiceHealth(EIP_CONFIG.adapterUrl, "adapter-health", "Adapter");
+  checkServiceHealth(EIP_CONFIG.financeUrl, "finance-health", "Finance");
 }
 
 async function sendAdapterMessage(source, contentType, rawBody) {
